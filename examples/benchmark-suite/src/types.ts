@@ -1,7 +1,8 @@
 /** Shapes shared by the runner, the formatters and `compare`. The JSON
  * result file is exactly `BenchmarkResult`, so it is the diffable contract. */
 
-export type Unit = "ms" | "ops/s";
+/** `MiB` and `count` are for the density scenario: memory and disk sizes, and how many sandboxes fit. */
+export type Unit = "ms" | "ops/s" | "MiB" | "count";
 
 /** Raw measurements for one named metric, in the order they were taken. */
 export interface Metric {
@@ -46,6 +47,12 @@ export interface RunOptions {
   execSamples: number;
   /** Registered image every sandbox booted from; null is the daemon default. */
   imageId: string | null;
+  /** Sandbox counts the density scenario measures at, ascending. Absent in results from before it existed. */
+  densityCounts?: number[];
+  /** Seconds the density scenario waits after reaching a state before sampling. */
+  settleSecs?: number;
+  /** How many times the density scenario repeats the cold and resumed states. */
+  densityRounds?: number;
   /** CIDR every sandbox's egress policy denies, or null for no policy. Absent in results from before this option. */
   egressDenyCidr?: string | null;
 }
@@ -55,4 +62,6 @@ export interface BenchmarkResult {
   options: RunOptions;
   environment: Environment;
   metrics: Record<string, Metric & { summary: Summary }>;
+  /** Structured detail a benchmark wants kept next to its metrics (density: every measured point, the limits and notes). */
+  details?: Record<string, unknown>;
 }

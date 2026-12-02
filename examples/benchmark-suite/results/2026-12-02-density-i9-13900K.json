@@ -1,0 +1,1343 @@
+{
+  "schema": 1,
+  "options": {
+    "iterations": 20,
+    "pauseMs": 0,
+    "concurrency": 8,
+    "execSamples": 200,
+    "imageId": null,
+    "egressDenyCidr": null,
+    "densityCounts": [
+      1,
+      4,
+      16,
+      32,
+      64
+    ],
+    "settleSecs": 30,
+    "densityRounds": 3
+  },
+  "environment": {
+    "date": "2026-12-02T06:39:45.812Z",
+    "daemonUrl": "http://127.0.0.1:7777",
+    "daemonVersion": "0.0.1",
+    "daemonUptimeSecs": 245,
+    "hardwareLabel": "i9-13900K, 32 threads, 64 GiB, shared dev box",
+    "hostKernel": "6.8.0-138-generic",
+    "hostCpu": "13th Gen Intel(R) Core(TM) i9-13900K (32 threads)",
+    "guestKernel": "5.10.223",
+    "rootfsClones": {
+      "reflink": 162,
+      "copy": 0
+    },
+    "liveSandboxesAtStart": 0,
+    "node": "v22.23.2"
+  },
+  "metrics": {
+    "suspended_disk_mib_per_sandbox": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        93.30078125,
+        91.96484375,
+        91.105224609375,
+        91.66259765625,
+        91.5247802734375
+      ],
+      "summary": {
+        "n": 5,
+        "min": 91.105224609375,
+        "max": 93.30078125,
+        "mean": 91.9116455078125,
+        "median": 91.66259765625,
+        "p95": 93.03359375,
+        "p99": 93.24734375
+      }
+    },
+    "suspended_apparent_mib_per_sandbox": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        512.0247001647949,
+        512.0246999263763,
+        512.0246997475624,
+        512.0246998667717,
+        512.0246991962194
+      ],
+      "summary": {
+        "n": 5,
+        "min": 512.0246991962194,
+        "max": 512.0247001647949,
+        "mean": 512.0246997803449,
+        "median": 512.0246998667717,
+        "p95": 512.0247001171113,
+        "p99": 512.0247001552582
+      }
+    },
+    "suspended_ram_mib": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "summary": {
+        "n": 5,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "p95": 0,
+        "p99": 0
+      }
+    },
+    "wake_call": {
+      "unit": "ms",
+      "higherIsBetter": false,
+      "samples": [
+        60.96492900000885,
+        18.713149000075646,
+        14.583481999929063,
+        16.366296000080183,
+        14.451293000020087
+      ],
+      "summary": {
+        "n": 5,
+        "min": 14.451293000020087,
+        "max": 60.96492900000885,
+        "mean": 25.015829800022765,
+        "median": 16.366296000080183,
+        "p95": 52.5145730000222,
+        "p99": 59.274857800011524
+      }
+    },
+    "wake_first_command": {
+      "unit": "ms",
+      "higherIsBetter": false,
+      "samples": [
+        3.564477000036277,
+        5.163899000035599,
+        4.1555630000075325,
+        4.989077999955043,
+        4.047629999928176
+      ],
+      "summary": {
+        "n": 5,
+        "min": 3.564477000036277,
+        "max": 5.163899000035599,
+        "mean": 4.384129399992526,
+        "median": 4.1555630000075325,
+        "p95": 5.128934800019488,
+        "p99": 5.156906160032377
+      }
+    },
+    "pool_entry_disk_mib": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        92.72265625,
+        92.1357421875,
+        92.26318359375
+      ],
+      "summary": {
+        "n": 3,
+        "min": 92.1357421875,
+        "max": 92.72265625,
+        "mean": 92.37386067708333,
+        "median": 92.26318359375,
+        "p95": 92.676708984375,
+        "p99": 92.713466796875
+      }
+    },
+    "pool_entry_apparent_mib": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        512.0246982574463,
+        512.0246980190277,
+        512.0246993899345
+      ],
+      "summary": {
+        "n": 3,
+        "min": 512.0246980190277,
+        "max": 512.0246993899345,
+        "mean": 512.0246985554695,
+        "median": 512.0246982574463,
+        "p95": 512.0246992766857,
+        "p99": 512.0246993672848
+      }
+    },
+    "pool_entry_rootfs_volume_mib": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        -0.265625,
+        0.12890625,
+        0.129150390625
+      ],
+      "summary": {
+        "n": 3,
+        "min": -0.265625,
+        "max": 0.129150390625,
+        "mean": -0.0025227864583333335,
+        "median": 0.12890625,
+        "p95": 0.1291259765625,
+        "p99": 0.1291455078125
+      }
+    },
+    "pool_entry_ram_mib": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        0,
+        0,
+        0
+      ],
+      "summary": {
+        "n": 3,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "median": 0,
+        "p95": 0,
+        "p99": 0
+      }
+    },
+    "pool_entry_refill_cpu_ms": {
+      "unit": "ms",
+      "higherIsBetter": false,
+      "samples": [
+        399.99999999997726,
+        432.50000000000455,
+        432.500000000001
+      ],
+      "summary": {
+        "n": 3,
+        "min": 399.99999999997726,
+        "max": 432.50000000000455,
+        "mean": 421.6666666666609,
+        "median": 432.500000000001,
+        "p95": 432.5000000000042,
+        "p99": 432.5000000000045
+      }
+    },
+    "idle_pss_mib_per_sandbox_cold": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        91.53341288684847,
+        91.74087966976671,
+        91.83983225620008
+      ],
+      "summary": {
+        "n": 3,
+        "min": 91.53341288684847,
+        "max": 91.83983225620008,
+        "mean": 91.70470827093841,
+        "median": 91.74087966976671,
+        "p95": 91.82993699755674,
+        "p99": 91.83785320447141
+      }
+    },
+    "idle_private_mib_per_sandbox_cold": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        91.50656460172341,
+        91.7141311344052,
+        91.81295154213956
+      ],
+      "summary": {
+        "n": 3,
+        "min": 91.50656460172341,
+        "max": 91.81295154213956,
+        "mean": 91.6778824260894,
+        "median": 91.7141311344052,
+        "p95": 91.80306950136612,
+        "p99": 91.81097513398487
+      }
+    },
+    "fixed_pss_mib_cold": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        6.080472608632817,
+        5.660395156841105,
+        5.714019480348952
+      ],
+      "summary": {
+        "n": 3,
+        "min": 5.660395156841105,
+        "max": 6.080472608632817,
+        "mean": 5.818295748607625,
+        "median": 5.714019480348952,
+        "p95": 6.043827295804431,
+        "p99": 6.07314354606714
+      }
+    },
+    "sandboxes_per_gib_cold": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        11.187171631695254,
+        11.16187247916111,
+        11.149846148928152
+      ],
+      "summary": {
+        "n": 3,
+        "min": 11.149846148928152,
+        "max": 11.187171631695254,
+        "mean": 11.166296753261506,
+        "median": 11.16187247916111,
+        "p95": 11.184641716441838,
+        "p99": 11.18666564864457
+      }
+    },
+    "fit_in_gib_g8_cold": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32,
+        32,
+        32
+      ],
+      "summary": {
+        "n": 3,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "fit_in_gib_g16_cold": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32,
+        32,
+        32
+      ],
+      "summary": {
+        "n": 3,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "fit_in_gib_g32_cold": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32,
+        32,
+        32
+      ],
+      "summary": {
+        "n": 3,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "fit_in_gib_g64_cold": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32,
+        32,
+        32
+      ],
+      "summary": {
+        "n": 3,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "pss_file_mib_per_sandbox_cold": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        0.0992431640625,
+        0.099151611328125,
+        0.099273681640625
+      ],
+      "summary": {
+        "n": 3,
+        "min": 0.099151611328125,
+        "max": 0.099273681640625,
+        "mean": 0.09922281901041667,
+        "median": 0.0992431640625,
+        "p95": 0.0992706298828125,
+        "p99": 0.0992730712890625
+      }
+    },
+    "idle_pss_mib_per_sandbox_churned": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        292.85723586309524
+      ],
+      "summary": {
+        "n": 1,
+        "min": 292.85723586309524,
+        "max": 292.85723586309524,
+        "mean": 292.85723586309524,
+        "median": 292.85723586309524,
+        "p95": 292.85723586309524,
+        "p99": 292.85723586309524
+      }
+    },
+    "idle_private_mib_per_sandbox_churned": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        292.8301711309524
+      ],
+      "summary": {
+        "n": 1,
+        "min": 292.8301711309524,
+        "max": 292.8301711309524,
+        "mean": 292.8301711309524,
+        "median": 292.8301711309524,
+        "p95": 292.8301711309524,
+        "p99": 292.8301711309524
+      }
+    },
+    "fixed_pss_mib_churned": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        4.70377604166697
+      ],
+      "summary": {
+        "n": 1,
+        "min": 4.70377604166697,
+        "max": 4.70377604166697,
+        "mean": 4.70377604166697,
+        "median": 4.70377604166697,
+        "p95": 4.70377604166697,
+        "p99": 4.70377604166697
+      }
+    },
+    "sandboxes_per_gib_churned": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        3.4965842554038824
+      ],
+      "summary": {
+        "n": 1,
+        "min": 3.4965842554038824,
+        "max": 3.4965842554038824,
+        "mean": 3.4965842554038824,
+        "median": 3.4965842554038824,
+        "p95": 3.4965842554038824,
+        "p99": 3.4965842554038824
+      }
+    },
+    "fit_in_gib_g8_churned": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        27
+      ],
+      "summary": {
+        "n": 1,
+        "min": 27,
+        "max": 27,
+        "mean": 27,
+        "median": 27,
+        "p95": 27,
+        "p99": 27
+      }
+    },
+    "fit_in_gib_g16_churned": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32
+      ],
+      "summary": {
+        "n": 1,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "fit_in_gib_g32_churned": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32
+      ],
+      "summary": {
+        "n": 1,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "fit_in_gib_g64_churned": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32
+      ],
+      "summary": {
+        "n": 1,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "pss_file_mib_per_sandbox_churned": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        0.18359375
+      ],
+      "summary": {
+        "n": 1,
+        "min": 0.18359375,
+        "max": 0.18359375,
+        "mean": 0.18359375,
+        "median": 0.18359375,
+        "p95": 0.18359375,
+        "p99": 0.18359375
+      }
+    },
+    "idle_pss_mib_per_sandbox_resumed": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        48.6560468060372,
+        48.78003740410887,
+        48.940077074138294
+      ],
+      "summary": {
+        "n": 3,
+        "min": 48.6560468060372,
+        "max": 48.940077074138294,
+        "mean": 48.79205376142812,
+        "median": 48.78003740410887,
+        "p95": 48.92407310713535,
+        "p99": 48.93687628073771
+      }
+    },
+    "idle_private_mib_per_sandbox_resumed": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        9.784049561265238,
+        9.805467436422866,
+        9.808931996111811
+      ],
+      "summary": {
+        "n": 3,
+        "min": 9.784049561265238,
+        "max": 9.808931996111811,
+        "mean": 9.799482997933305,
+        "median": 9.805467436422866,
+        "p95": 9.808585540142916,
+        "p99": 9.808862704918033
+      }
+    },
+    "fixed_pss_mib_resumed": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        4.3081122418821,
+        3.3173364268075147,
+        1.0014982989175678
+      ],
+      "summary": {
+        "n": 3,
+        "min": 1.0014982989175678,
+        "max": 4.3081122418821,
+        "mean": 2.875648989202394,
+        "median": 3.3173364268075147,
+        "p95": 4.209034660374641,
+        "p99": 4.288296725580608
+      }
+    },
+    "sandboxes_per_gib_resumed": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        21.045688402966245,
+        20.99219382545504,
+        20.92354694188086
+      ],
+      "summary": {
+        "n": 3,
+        "min": 20.92354694188086,
+        "max": 21.045688402966245,
+        "mean": 20.987143056767383,
+        "median": 20.99219382545504,
+        "p95": 21.040338945215126,
+        "p99": 21.044618511416022
+      }
+    },
+    "fit_in_gib_g8_resumed": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32,
+        32,
+        32
+      ],
+      "summary": {
+        "n": 3,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "fit_in_gib_g16_resumed": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32,
+        32,
+        32
+      ],
+      "summary": {
+        "n": 3,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "fit_in_gib_g32_resumed": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32,
+        32,
+        32
+      ],
+      "summary": {
+        "n": 3,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "fit_in_gib_g64_resumed": {
+      "unit": "count",
+      "higherIsBetter": true,
+      "samples": [
+        32,
+        32,
+        32
+      ],
+      "summary": {
+        "n": 3,
+        "min": 32,
+        "max": 32,
+        "mean": 32,
+        "median": 32,
+        "p95": 32,
+        "p99": 32
+      }
+    },
+    "pss_file_mib_per_sandbox_resumed": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        38.9720458984375,
+        39.09930419921875,
+        39.230987548828125
+      ],
+      "summary": {
+        "n": 3,
+        "min": 38.9720458984375,
+        "max": 39.230987548828125,
+        "mean": 39.10077921549479,
+        "median": 39.09930419921875,
+        "p95": 39.21781921386719,
+        "p99": 39.228353881835936
+      }
+    },
+    "retained_after_churn_mib": {
+      "unit": "MiB",
+      "higherIsBetter": false,
+      "samples": [
+        201.21484375,
+        200.913330078125,
+        201.11328125
+      ],
+      "summary": {
+        "n": 3,
+        "min": 200.913330078125,
+        "max": 201.21484375,
+        "mean": 201.08048502604166,
+        "median": 201.11328125,
+        "p95": 201.2046875,
+        "p99": 201.2128125
+      }
+    }
+  },
+  "details": {
+    "fits": {
+      "cold_g8": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 1,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 2,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "cold_g16": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 1,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 2,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "cold_g32": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 1,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 2,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "cold_g64": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 1,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 2,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "churned_g8": [
+        {
+          "round": 0,
+          "count": 27,
+          "bindingLimit": "memory"
+        }
+      ],
+      "churned_g16": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "churned_g32": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "churned_g64": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "resumed_g8": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 1,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 2,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "resumed_g16": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 1,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 2,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "resumed_g32": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 1,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 2,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ],
+      "resumed_g64": [
+        {
+          "round": 0,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 1,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        },
+        {
+          "round": 2,
+          "count": 32,
+          "bindingLimit": "tap pool"
+        }
+      ]
+    },
+    "density": {
+      "rows": [
+        {
+          "state": "cold",
+          "round": 0,
+          "count": 1,
+          "processes": 1,
+          "pssMiB": 95.65234375,
+          "anonMiB": 92.93359375,
+          "fileMiB": 2.70703125,
+          "rssMiB": 95.6640625,
+          "memAvailableDeltaMiB": -25.69921875,
+          "cachedDeltaMiB": 42.58203125
+        },
+        {
+          "state": "resumed",
+          "round": 0,
+          "count": 1,
+          "processes": 1,
+          "pssMiB": 53.23828125,
+          "anonMiB": 9.9296875,
+          "fileMiB": 43.296875,
+          "rssMiB": 53.25,
+          "memAvailableDeltaMiB": 5.8984375,
+          "cachedDeltaMiB": 137.03125
+        },
+        {
+          "state": "churned",
+          "round": 0,
+          "count": 1,
+          "processes": 1,
+          "pssMiB": 296.8671875,
+          "anonMiB": 294.1484375,
+          "fileMiB": 2.70703125,
+          "rssMiB": 296.87890625,
+          "memAvailableDeltaMiB": -336.6796875,
+          "cachedDeltaMiB": 131.98828125
+        },
+        {
+          "state": "cold",
+          "round": 0,
+          "count": 4,
+          "processes": 4,
+          "pssMiB": 373.3466796875,
+          "anonMiB": 370.546875,
+          "fileMiB": 2.7529296875,
+          "rssMiB": 381.41015625,
+          "memAvailableDeltaMiB": -423.4765625,
+          "cachedDeltaMiB": 297.33984375
+        },
+        {
+          "state": "resumed",
+          "round": 0,
+          "count": 4,
+          "processes": 4,
+          "pssMiB": 197.703125,
+          "anonMiB": 39.2265625,
+          "fileMiB": 158.4296875,
+          "rssMiB": 206.19921875,
+          "memAvailableDeltaMiB": -102.7578125,
+          "cachedDeltaMiB": 537.76953125
+        },
+        {
+          "state": "churned",
+          "round": 0,
+          "count": 4,
+          "processes": 4,
+          "pssMiB": 1177,
+          "anonMiB": 1174.19921875,
+          "fileMiB": 2.75390625,
+          "rssMiB": 1185.12109375,
+          "memAvailableDeltaMiB": -1203.625,
+          "cachedDeltaMiB": 169.37890625
+        },
+        {
+          "state": "cold",
+          "round": 0,
+          "count": 16,
+          "processes": 16,
+          "pssMiB": 1472.43359375,
+          "anonMiB": 1469.30859375,
+          "fileMiB": 2.9375,
+          "rssMiB": 1512.82421875,
+          "memAvailableDeltaMiB": -1652.10546875,
+          "cachedDeltaMiB": 669.80859375
+        },
+        {
+          "state": "resumed",
+          "round": 0,
+          "count": 16,
+          "processes": 16,
+          "pssMiB": 784.4248046875,
+          "anonMiB": 157.04296875,
+          "fileMiB": 627.1943359375,
+          "rssMiB": 826.78515625,
+          "memAvailableDeltaMiB": -337.25,
+          "cachedDeltaMiB": 1814.76953125
+        },
+        {
+          "state": "churned",
+          "round": 0,
+          "count": 16,
+          "processes": 16,
+          "pssMiB": 4690.24609375,
+          "anonMiB": 4687.12109375,
+          "fileMiB": 2.9375,
+          "rssMiB": 4730.6328125,
+          "memAvailableDeltaMiB": -4918.39453125,
+          "cachedDeltaMiB": 671.5546875
+        },
+        {
+          "state": "cold",
+          "round": 0,
+          "count": 32,
+          "processes": 32,
+          "pssMiB": 2934.16015625,
+          "anonMiB": 2930.609375,
+          "fileMiB": 3.17578125,
+          "rssMiB": 3017.671875,
+          "memAvailableDeltaMiB": -3286.30078125,
+          "cachedDeltaMiB": 1348.01953125
+        },
+        {
+          "state": "resumed",
+          "round": 0,
+          "count": 32,
+          "processes": 32,
+          "pssMiB": 1560.63671875,
+          "anonMiB": 313.15625,
+          "fileMiB": 1247.10546875,
+          "rssMiB": 1648.08203125,
+          "memAvailableDeltaMiB": -667.15234375,
+          "cachedDeltaMiB": 3298.140625
+        },
+        {
+          "state": "resumed",
+          "round": 1,
+          "count": 1,
+          "processes": 1,
+          "pssMiB": 53.26171875,
+          "anonMiB": 9.91796875,
+          "fileMiB": 43.33203125,
+          "rssMiB": 53.2734375,
+          "memAvailableDeltaMiB": -16.7578125,
+          "cachedDeltaMiB": 132.578125
+        },
+        {
+          "state": "cold",
+          "round": 1,
+          "count": 1,
+          "processes": 1,
+          "pssMiB": 96.8984375,
+          "anonMiB": 94.1796875,
+          "fileMiB": 2.70703125,
+          "rssMiB": 96.91015625,
+          "memAvailableDeltaMiB": -113.1328125,
+          "cachedDeltaMiB": 42.31640625
+        },
+        {
+          "state": "resumed",
+          "round": 1,
+          "count": 4,
+          "processes": 4,
+          "pssMiB": 198.56640625,
+          "anonMiB": 39.34765625,
+          "fileMiB": 159.171875,
+          "rssMiB": 207.0625,
+          "memAvailableDeltaMiB": -94.49609375,
+          "cachedDeltaMiB": 534.69921875
+        },
+        {
+          "state": "cold",
+          "round": 1,
+          "count": 4,
+          "processes": 4,
+          "pssMiB": 372.564453125,
+          "anonMiB": 369.765625,
+          "fileMiB": 2.751953125,
+          "rssMiB": 380.6796875,
+          "memAvailableDeltaMiB": -398.03125,
+          "cachedDeltaMiB": 167.07421875
+        },
+        {
+          "state": "resumed",
+          "round": 1,
+          "count": 16,
+          "processes": 16,
+          "pssMiB": 781.31640625,
+          "anonMiB": 156.86328125,
+          "fileMiB": 624.265625,
+          "rssMiB": 823.69921875,
+          "memAvailableDeltaMiB": -370.76953125,
+          "cachedDeltaMiB": 1818.02734375
+        },
+        {
+          "state": "cold",
+          "round": 1,
+          "count": 16,
+          "processes": 16,
+          "pssMiB": 1474.5927734375,
+          "anonMiB": 1471.47265625,
+          "fileMiB": 2.9326171875,
+          "rssMiB": 1514.8203125,
+          "memAvailableDeltaMiB": -1640.03125,
+          "cachedDeltaMiB": 663.58984375
+        },
+        {
+          "state": "resumed",
+          "round": 1,
+          "count": 32,
+          "processes": 32,
+          "pssMiB": 1565.466796875,
+          "anonMiB": 313.9140625,
+          "fileMiB": 1251.177734375,
+          "rssMiB": 1652.9921875,
+          "memAvailableDeltaMiB": -672.77734375,
+          "cachedDeltaMiB": 3292.39453125
+        },
+        {
+          "state": "cold",
+          "round": 1,
+          "count": 32,
+          "processes": 32,
+          "pssMiB": 2940.8525390625,
+          "anonMiB": 2937.3046875,
+          "fileMiB": 3.1728515625,
+          "rssMiB": 3024.15234375,
+          "memAvailableDeltaMiB": -3325.1328125,
+          "cachedDeltaMiB": 1335.8671875
+        },
+        {
+          "state": "cold",
+          "round": 2,
+          "count": 1,
+          "processes": 1,
+          "pssMiB": 96.00390625,
+          "anonMiB": 93.28515625,
+          "fileMiB": 2.70703125,
+          "rssMiB": 96.015625,
+          "memAvailableDeltaMiB": -88.26953125,
+          "cachedDeltaMiB": 38.08984375
+        },
+        {
+          "state": "resumed",
+          "round": 2,
+          "count": 1,
+          "processes": 1,
+          "pssMiB": 52.06640625,
+          "anonMiB": 9.875,
+          "fileMiB": 42.1796875,
+          "rssMiB": 52.078125,
+          "memAvailableDeltaMiB": -58.4296875,
+          "cachedDeltaMiB": 133.77734375
+        },
+        {
+          "state": "cold",
+          "round": 2,
+          "count": 4,
+          "processes": 4,
+          "pssMiB": 372.810546875,
+          "anonMiB": 370.01171875,
+          "fileMiB": 2.751953125,
+          "rssMiB": 380.64453125,
+          "memAvailableDeltaMiB": -403.375,
+          "cachedDeltaMiB": 165.234375
+        },
+        {
+          "state": "resumed",
+          "round": 2,
+          "count": 4,
+          "processes": 4,
+          "pssMiB": 197.7451171875,
+          "anonMiB": 39.390625,
+          "fileMiB": 158.3076171875,
+          "rssMiB": 206.171875,
+          "memAvailableDeltaMiB": -43.76171875,
+          "cachedDeltaMiB": 536.40234375
+        },
+        {
+          "state": "cold",
+          "round": 2,
+          "count": 16,
+          "processes": 16,
+          "pssMiB": 1478.6142578125,
+          "anonMiB": 1475.4921875,
+          "fileMiB": 2.9345703125,
+          "rssMiB": 1518.79296875,
+          "memAvailableDeltaMiB": -1626.41015625,
+          "cachedDeltaMiB": 665.3125
+        },
+        {
+          "state": "resumed",
+          "round": 2,
+          "count": 16,
+          "processes": 16,
+          "pssMiB": 778.205078125,
+          "anonMiB": 156.66015625,
+          "fileMiB": 621.357421875,
+          "rssMiB": 820.609375,
+          "memAvailableDeltaMiB": -380.44921875,
+          "cachedDeltaMiB": 1805.703125
+        },
+        {
+          "state": "cold",
+          "round": 2,
+          "count": 32,
+          "processes": 32,
+          "pssMiB": 2942.9384765625,
+          "anonMiB": 2939.38671875,
+          "fileMiB": 3.1767578125,
+          "rssMiB": 3026.4296875,
+          "memAvailableDeltaMiB": -3270.578125,
+          "cachedDeltaMiB": 1332.42578125
+        },
+        {
+          "state": "resumed",
+          "round": 2,
+          "count": 32,
+          "processes": 32,
+          "pssMiB": 1569.8134765625,
+          "anonMiB": 314.046875,
+          "fileMiB": 1255.3916015625,
+          "rssMiB": 1657.33203125,
+          "memAvailableDeltaMiB": -693.828125,
+          "cachedDeltaMiB": 3295.27734375
+        },
+        {
+          "state": "suspended",
+          "round": 0,
+          "count": 1,
+          "processes": 0,
+          "pssMiB": 0,
+          "anonMiB": 0,
+          "fileMiB": 0,
+          "rssMiB": 0,
+          "memAvailableDeltaMiB": -10.2578125,
+          "cachedDeltaMiB": 131.69921875
+        },
+        {
+          "state": "suspended",
+          "round": 0,
+          "count": 4,
+          "processes": 0,
+          "pssMiB": 0,
+          "anonMiB": 0,
+          "fileMiB": 0,
+          "rssMiB": 0,
+          "memAvailableDeltaMiB": -0.453125,
+          "cachedDeltaMiB": 531.625
+        },
+        {
+          "state": "suspended",
+          "round": 0,
+          "count": 16,
+          "processes": 0,
+          "pssMiB": 0,
+          "anonMiB": 0,
+          "fileMiB": 0,
+          "rssMiB": 0,
+          "memAvailableDeltaMiB": -2.33203125,
+          "cachedDeltaMiB": 2112.05859375
+        },
+        {
+          "state": "suspended",
+          "round": 0,
+          "count": 32,
+          "processes": 0,
+          "pssMiB": 0,
+          "anonMiB": 0,
+          "fileMiB": 0,
+          "rssMiB": 0,
+          "memAvailableDeltaMiB": -66.58984375,
+          "cachedDeltaMiB": 4247.80859375
+        },
+        {
+          "state": "suspended",
+          "round": 0,
+          "count": 64,
+          "processes": 0,
+          "pssMiB": 0,
+          "anonMiB": 0,
+          "fileMiB": 0,
+          "rssMiB": 0,
+          "memAvailableDeltaMiB": 159.22265625,
+          "cachedDeltaMiB": 6192.703125
+        }
+      ],
+      "skipped": [
+        {
+          "state": "churned",
+          "count": 32,
+          "reason": "memory: 32 x 371 MiB is over 50% of the 15682 MiB available"
+        },
+        {
+          "state": "cold",
+          "count": 64,
+          "reason": "tap pool: only 32 free"
+        },
+        {
+          "state": "resumed",
+          "count": 64,
+          "reason": "tap pool: only 32 free"
+        },
+        {
+          "state": "churned",
+          "count": 64,
+          "reason": "tap pool: only 32 free"
+        }
+      ],
+      "poolEntries": [
+        {
+          "count": 1,
+          "snapshotDirs": 1,
+          "rootfsFiles": 1,
+          "snapshotAllocatedMiBPerEntry": 92.72265625,
+          "snapshotApparentMiBPerEntry": 512.0246982574463,
+          "rootfsAllocatedMiBPerEntry": 300.125,
+          "rootfsApparentMiBPerEntry": 300,
+          "rootfsVolumeFreeDeltaMiBPerEntry": -0.265625,
+          "vmProcessesWhileIdle": 0,
+          "ramMiB": 0,
+          "cachedGrowthMiBPerEntry": 129.171875,
+          "refillCpuMsPerEntry": 399.99999999997726
+        },
+        {
+          "count": 4,
+          "snapshotDirs": 4,
+          "rootfsFiles": 4,
+          "snapshotAllocatedMiBPerEntry": 92.1357421875,
+          "snapshotApparentMiBPerEntry": 512.0246980190277,
+          "rootfsAllocatedMiBPerEntry": 300.125,
+          "rootfsApparentMiBPerEntry": 300,
+          "rootfsVolumeFreeDeltaMiBPerEntry": 0.12890625,
+          "vmProcessesWhileIdle": 0,
+          "ramMiB": 0,
+          "cachedGrowthMiBPerEntry": 133.0380859375,
+          "refillCpuMsPerEntry": 432.50000000000455
+        },
+        {
+          "count": 16,
+          "snapshotDirs": 16,
+          "rootfsFiles": 16,
+          "snapshotAllocatedMiBPerEntry": 92.26318359375,
+          "snapshotApparentMiBPerEntry": 512.0246993899345,
+          "rootfsAllocatedMiBPerEntry": 300.125,
+          "rootfsApparentMiBPerEntry": 300,
+          "rootfsVolumeFreeDeltaMiBPerEntry": 0.129150390625,
+          "vmProcessesWhileIdle": 0,
+          "ramMiB": 0,
+          "cachedGrowthMiBPerEntry": 133.451904296875,
+          "refillCpuMsPerEntry": 432.500000000001
+        }
+      ],
+      "estimatesMiBPerSandbox": {
+        "cold": 160,
+        "churned": 371.083984375,
+        "resumed": 160
+      },
+      "stateDir": "/home/t1000/sandkiln-tools/state",
+      "rootfsDir": "/mnt/sandkiln-xfs/rootfs"
+    }
+  }
+}

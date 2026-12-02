@@ -52,7 +52,7 @@ user would actually write.
   reverse of `dev-server-preview/`.
 - `benchmark-suite/` — TypeScript (Node >= 22.18, no build step). Client-side
   benchmarks against any daemon: create, first command, exec, snapshot, fork,
-  resume, parallel create; JSON/Markdown output, `compare` mode, node:test
+  resume, parallel create, and an opt-in `density` scenario (host `/proc` readers in `host.ts`, arithmetic in `density-math.ts`, needs root on the daemon host); JSON/Markdown output, `compare` mode, node:test
   unit tests for the pure modules, and a committed sample under `results/`.
   Reads `/status` directly to stay independent of the SDK's status types. Run
   via `scripts/dev.sh bench-suite`.

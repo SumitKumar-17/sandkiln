@@ -17,6 +17,11 @@ export interface RunArgs {
   allowBusy: boolean;
   imageId: string | null;
   egressDenyCidr: string | null;
+  /** Sandbox counts the density scenario measures at. */
+  densityCounts: number[];
+  settleSecs: number;
+  densityRounds: number;
+  daemonPid: number | null;
 }
 
 export interface CompareArgs {
@@ -47,6 +52,10 @@ Run options:
   --markdown FILE    write a Markdown report
   --image ID         boot every sandbox from this registered image (kiln image create) instead of the default
   --egress-deny-cidr CIDR  create every sandbox with an egress policy (allow_all, minus this CIDR), to measure the policy's cost on the claim path
+  --density-counts L sandbox counts the density scenario measures at, ascending (default 1,4,16,32,64; scaled down to free memory, taps and addresses)
+  --settle-secs N    density: seconds to wait after reaching a state before sampling (default 30)
+  --density-rounds N density: repeats of the cold and resumed states, alternating (default 3)
+  --daemon-pid PID   density: the daemon's process id (default: the one process named sandkilnd)
   --allow-busy       run even if the daemon already has live sandboxes
 
 compare exits 1 when any metric regressed beyond the threshold.`;
@@ -69,6 +78,15 @@ function nonNegativeNumber(name: string, raw: string): number {
   return n;
 }
 
+/** A comma list of sandbox counts: whole numbers of at least 1, strictly ascending. */
+export function parseCounts(raw: string): number[] {
+  const counts = raw.split(",").map((part) => positiveInt("density-counts", part.trim()));
+  counts.forEach((n, i) => {
+    if (i > 0 && n <= (counts[i - 1] as number)) throw new Error(`--density-counts must be strictly ascending, got "${raw}"`);
+  });
+  return counts;
+}
+
 export function parseCli(argv: readonly string[], env: Record<string, string | undefined>): Args {
   const { values, positionals } = parseArgs({
     args: [...argv],
@@ -86,6 +104,10 @@ export function parseCli(argv: readonly string[], env: Record<string, string | u
       markdown: { type: "string" },
       image: { type: "string" },
       "egress-deny-cidr": { type: "string" },
+      "density-counts": { type: "string" },
+      "settle-secs": { type: "string" },
+      "density-rounds": { type: "string" },
+      "daemon-pid": { type: "string" },
       "allow-busy": { type: "boolean" },
       threshold: { type: "string" },
       "min-delta-ms": { type: "string" },
@@ -126,6 +148,10 @@ export function parseCli(argv: readonly string[], env: Record<string, string | u
     markdownOut: values.markdown ?? null,
     imageId: values.image === undefined || values.image === "" ? null : values.image,
     egressDenyCidr: values["egress-deny-cidr"] === undefined || values["egress-deny-cidr"] === "" ? null : values["egress-deny-cidr"],
+    densityCounts: parseCounts(values["density-counts"] ?? "1,4,16,32,64"),
+    settleSecs: nonNegativeInt("settle-secs", values["settle-secs"] ?? "30"),
+    densityRounds: positiveInt("density-rounds", values["density-rounds"] ?? "3"),
+    daemonPid: values["daemon-pid"] === undefined ? null : positiveInt("daemon-pid", values["daemon-pid"]),
     allowBusy: values["allow-busy"] ?? false,
   };
 }

@@ -6,8 +6,13 @@ import type { Connection } from "./context.ts";
 export interface DaemonStatus {
   version: string;
   uptime_secs: number;
-  counts: { sandboxes: number; held_snapshots: number };
+  counts: { sandboxes: number; held_snapshots: number; pools?: number };
   rootfs_clones: Record<string, number>;
+  /** Absent on a daemon that predates the tap and address split. */
+  tap_pool?: { size: number; free: number };
+  ip_pool?: { size: number; free: number };
+  /** State directory first, then the rootfs directory (omitted when it is the same volume). */
+  disk?: { path: string; total_bytes: number; free_bytes: number }[];
 }
 
 export async function getStatus(connection: Connection): Promise<DaemonStatus> {

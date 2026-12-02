@@ -22,6 +22,12 @@ section says which figure maps to which metric.
 | `resume_call`, `resume_first_command` | `Sandbox.resume()`, then the first command on the resumed sandbox |
 | `parallel_create_to_first_command_cN` | per-sandbox create-to-first-command with `N` creates in flight at once |
 | `parallel_round_wall_cN`, `parallel_throughput_cN` | wall time of a round of `N` creates and sandboxes ready per second |
+| `idle_pss_mib_per_sandbox_{cold,churned,resumed}`, `idle_private_mib_per_sandbox_*`, `fixed_pss_mib_*`, `sandboxes_per_gib_*`, `fit_in_gib_gG_*` | density: host memory cost of one idle sandbox, from a line through (count, memory of all VM processes); see below |
+| `suspended_*`, `pool_entry_*`, `wake_*`, `retained_after_churn_mib` | density: disk and RAM of suspended sandboxes and warm pool entries, CPU to refill one entry, wake latency, memory a guest keeps after freeing 200 MiB |
+
+### Density (opt-in)
+
+`--only density` is not part of a plain run. It reads `/proc`, so it must run **as root on the daemon's host** (Firecracker is not dumpable) against a daemon with its default pool off (`SANDKILN_DEFAULT_WARM_COUNT=0`, no other pools). Per count in `--density-counts` (default 1,4,16,32,64) it boots that many sandboxes, runs one command, waits `--settle-secs` (default 30), and sums `Pss`, `Pss_Anon` and `Pss_File` over the Firecracker processes that are children of the daemon (`--daemon-pid`, or the one process named `sandkilnd`). States: cold, churned (200 MiB written and freed in the guest), resumed (snapshot then resume), suspended (snapshot only: disk and wake time), and warm pool entries (a temporary pool of 1, 4 and 16). Counts are skipped, with the reason recorded, when free taps, free addresses or 50% of `MemAvailable` cannot take them. Cold and resumed repeat `--density-rounds` times, alternating; each round's fit is one sample. Every measured row, the skips and the limits are kept in the result's `details`, and `fit_in_gib_gG_*` takes the tap pool and the /24 into account, not only RAM.
 
 Every sandbox is tagged `benchmark_run=<unique id>`. After each benchmark (and
 on Ctrl-C) the suite deletes exactly the sandboxes, snapshots and retired
@@ -54,6 +60,7 @@ From the repo root, `scripts/dev.sh bench-suite [args]` does the same (and runs
 | `--json FILE`, `--markdown FILE` | none | write the result files |
 | `--image ID` | daemon default | boot every sandbox from this registered image (`kiln image create`), to compare images; recorded in the result |
 | `--egress-deny-cidr CIDR` | none | create every sandbox with an egress policy (`allow_all` minus this CIDR), to measure the policy's cost on the create and pool-claim path; recorded in the result |
+| `--density-counts L`, `--settle-secs N`, `--density-rounds N`, `--daemon-pid PID` | density scenario only, see above |
 | `--allow-busy` | off | run even when the daemon has live sandboxes |
 
 The suite refuses to start when `/status` shows live sandboxes, because other

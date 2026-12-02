@@ -13,11 +13,15 @@ export const RUN_TAG_KEY = "benchmark_run";
 
 export class BenchContext {
   readonly metrics: Record<string, Metric> = {};
+  /** Structured detail kept in the result next to the metrics. */
+  readonly details: Record<string, unknown> = {};
 
   readonly connection: Connection;
   readonly options: RunOptions;
   /** Tag value stamped on every sandbox so cleanup can find exactly ours. */
   readonly runTag: string;
+  /** Process id of the daemon when the caller named it (`--daemon-pid`); the density scenario finds it itself otherwise. */
+  daemonPid: number | null = null;
 
   constructor(connection: Connection, options: RunOptions, runTag: string) {
     this.connection = connection;
@@ -82,6 +86,8 @@ export interface Benchmark {
   name: string;
   /** One line for `--list` and the README. */
   description: string;
+  /** Runs only when named with `--only`: it needs conditions a plain run does not assume (density: the daemon's host and a disabled default pool). */
+  optIn?: boolean;
   run(ctx: BenchContext): Promise<void>;
 }
 

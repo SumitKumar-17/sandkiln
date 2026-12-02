@@ -12,6 +12,16 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Density benchmark and the real cost of an idle sandbox — 2026-12-02
+
+Nothing measured what an idle sandbox costs the host, and the docs said a warm pool entry was a full 512 MiB.
+
+### Added
+- `examples/benchmark-suite --only density` (opt-in; root on the daemon's host, default pool off): host memory per idle sandbox cold, after churn and resumed, sandboxes per GiB, `fit_in_gib` with the tap and address limits, disk of suspended sandboxes, wake latency, and the disk and CPU cost of a warm pool entry. Committed result `results/2026-12-02-density-i9-13900K.json`; the generated performance page and README speed block carry it.
+
+### Measured
+- Cold 91.7 MiB, resumed 48.8 MiB (9.8 private), a guest that wrote and freed 200 MiB keeps all of it resident (292.9 MiB). A warm pool entry has no process and is 92.3 MiB on disk (512 MiB apparent). The "512 MiB" statements in the configuration page, the engineering post and the benchmarks page were corrected. See [benchmarks](https://github.com/SumitKumar-17/sandkiln/blob/main/docs/benchmarks.md).
+
 ## Stale egress chains removed at daemon start — 2026-12-02
 
 A daemon that died hard (`SIGKILL`, a panic) left every per-sandbox egress chain and its `FORWARD` jump in the kernel. The jump is keyed by guest IP, so the next sandbox to be leased that address was filtered by a dead sandbox's policy.

@@ -12,10 +12,10 @@ import type { BenchmarkResult } from "./types.ts";
 export async function runBenchmarks(args: RunArgs, onSignal: (cleanup: () => Promise<void>) => void): Promise<BenchmarkResult> {
   const unknown = args.only.filter((n) => !BENCHMARKS.some((b) => b.name === n));
   if (unknown.length > 0) throw new Error(`unknown benchmark(s): ${unknown.join(", ")} (see --list)`);
-  const selected = BENCHMARKS.filter((b) => args.only.length === 0 || args.only.includes(b.name));
+  const selected = BENCHMARKS.filter((b) => (args.only.length === 0 ? b.optIn !== true : args.only.includes(b.name)));
 
   const connection = { baseUrl: args.baseUrl.replace(/\/$/, ""), authToken: args.authToken };
-  const options = { iterations: args.iterations, pauseMs: args.pauseMs, concurrency: args.concurrency, execSamples: args.execSamples, imageId: args.imageId, egressDenyCidr: args.egressDenyCidr };
+  const options = { iterations: args.iterations, pauseMs: args.pauseMs, concurrency: args.concurrency, execSamples: args.execSamples, imageId: args.imageId, egressDenyCidr: args.egressDenyCidr, ...(selected.some((b) => b.name === "density") ? { densityCounts: args.densityCounts, settleSecs: args.settleSecs, densityRounds: args.densityRounds } : {}) };
 
   // Fail fast and clearly if the daemon is unreachable or busy: other
   // sandboxes compete for the same disk, taps and CPU and skew every number.
@@ -25,6 +25,7 @@ export async function runBenchmarks(args: RunArgs, onSignal: (cleanup: () => Pro
   }
 
   const ctx = new BenchContext(connection, options, `bench-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}`);
+  ctx.daemonPid = args.daemonPid;
   onSignal(() => ctx.cleanup());
 
   try {
@@ -36,7 +37,7 @@ export async function runBenchmarks(args: RunArgs, onSignal: (cleanup: () => Pro
     const metrics = Object.fromEntries(
       Object.entries(ctx.metrics).map(([name, m]) => [name, { ...m, summary: summarize(m.samples) }]),
     );
-    return { schema: 1, options, environment, metrics };
+    return { schema: 1, options, environment, metrics, ...(Object.keys(ctx.details).length > 0 ? { details: ctx.details } : {}) };
   } finally {
     await ctx.cleanup();
   }

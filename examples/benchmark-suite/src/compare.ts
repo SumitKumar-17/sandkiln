@@ -2,7 +2,7 @@
 
 import { formatPercent, formatValue } from "./format.ts";
 import { percentChange } from "./stats.ts";
-import type { BenchmarkResult } from "./types.ts";
+import type { BenchmarkResult, Unit } from "./types.ts";
 
 export interface CompareOptions {
   /** A median worse than the baseline by more than this percent is a regression. */
@@ -20,7 +20,7 @@ export interface CompareRow {
   after: number | null;
   change: number | null;
   verdict: Verdict;
-  unit: "ms" | "ops/s";
+  unit: Unit;
 }
 
 export function compareResults(before: BenchmarkResult, after: BenchmarkResult, opts: CompareOptions): CompareRow[] {
