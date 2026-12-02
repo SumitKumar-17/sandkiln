@@ -228,7 +228,8 @@ mod tests {
         assert!(msg.contains("probe failed") && msg.contains("probe-stderr"), "{msg}");
     }
 
-    /// Runs the probe against a script this test just wrote. Executing a file that
+    /// Runs the probe against a script this test just wrote (every test that
+    /// executes `fake_jailer` goes through this). Executing a file that
     /// was written moments ago can fail with ETXTBSY ("Text file busy") when a
     /// concurrent test thread forks while this one still has the write handle open
     /// (the child holds a copy until it execs). The kernel clears it within
@@ -264,11 +265,12 @@ mod tests {
         }
         let tmp = TempDir::new("probe-bad");
         let launch = probe_launch(&tmp, fake_jailer(&tmp.path, "000", 0));
-        let msg = run_probe(&launch).unwrap_err();
-        assert!(msg.contains("finding 32"), "{msg}");
-        // Let TempDir's drop remove what the stand-in locked.
+        let result = probe_retrying_text_file_busy(&launch);
+        // Let TempDir's drop remove what the stand-in locked, even when the assertion fails.
         let root = chroot_root(&launch.chroot_base_dir, &launch.supervisor_bin, SELF_CHECK_INSTANCE);
         fs::set_permissions(root, fs::Permissions::from_mode(0o755)).unwrap();
+        let msg = result.unwrap_err();
+        assert!(msg.contains("finding 32"), "{msg}");
     }
 
 }
