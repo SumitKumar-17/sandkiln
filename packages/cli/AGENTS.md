@@ -22,7 +22,8 @@ operation delegates to the SDK.
 - **`src/commands/sandbox/`** — the large group, split by concern. Each
   subcommand is its own `register<Name>(sandbox)` function (one per
   command), grouped in: `lifecycle.ts` (`create|get-or-create|by-name|ls|rm|
-  snapshot|snapshots|resume|fork`), `exec.ts` (`exec|pty|exec-stream|logs`,
+  snapshot|snapshots|resume|fork`), `exec.ts` (`exec|pty|exec-stream|logs|kill|stdin`; `pty` forwards
+  terminal resizes, `exec-stream --timeout` exits 124 like `exec`,
   plus `followLogs`, the replay-then-live-tail shared by `exec-stream` and
   `logs`), `files.ts` (`read|write|chmod|chown|mkdir|rename|cp|symlink|
   readlink|truncate|ls-dir|upload-dir|download-dir`), `network.ts`

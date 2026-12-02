@@ -15,7 +15,9 @@ implements logic the daemon doesn't already have; new behavior goes in
   `fork`/`byName`/`getOrCreate`; instance `runCommand`/`readFile`/
   `writeFile`/`chmod`/`chown`/`mkdir`/`rename`/`copy`/`symlink`/
   `readlink`/`truncate`/`listDir`/`stop`/`snapshot`/`previewUrl`/`pty`/
-  `execStream`/`listExecStreams`/`attachLogs`/`tunnel`. `pty`/`attachLogs`
+  `execStream` (`timeoutSeconds`, `stdin`)/`listExecStreams`/`killExecStream`/
+  `writeExecStreamStdin`/`closeExecStreamStdin`/`attachLogs`/`tunnel`, plus static
+  `resizePty(ws, cols, rows)` (a JSON text frame on the `pty()` socket). `pty`/`attachLogs`
   return a native `WebSocket` directly instead of awaiting (live streams,
   not a single call); both throw a clear error if `WebSocket` is
   undefined rather than adding a `ws` dependency (keeps zero-runtime-deps

@@ -47,6 +47,28 @@ pub struct StartExecStreamRequest {
     /// `routes::exec::ExecRequestBody::env`.
     #[serde(default)]
     env: std::collections::HashMap<String, String>,
+    /// The guest kills the process group (SIGTERM, then SIGKILL after 2s) when
+    /// it has run this long, and the session ends with `timed_out: true`.
+    /// `400` for `0` or more than [`MAX_STREAM_TIMEOUT_SECS`]. Omitted means no
+    /// limit. A guest agent that predates the field ignores it.
+    #[serde(default)]
+    timeout_secs: Option<u64>,
+    /// Give the process a stdin pipe, written with `POST .../stdin`. Off by
+    /// default: the process reads `/dev/null`, as before.
+    #[serde(default)]
+    stdin: bool,
+}
+
+/// Longest `timeout_secs` a streamed session may ask for: these are background
+/// jobs, so the ceiling is far above `exec_timeout_secs`, but not unbounded.
+const MAX_STREAM_TIMEOUT_SECS: u64 = 7 * 24 * 60 * 60;
+
+fn validate_stream_timeout(requested: Option<u64>) -> Result<(), String> {
+    match requested {
+        Some(0) => Err("timeout_secs must be at least 1".to_string()),
+        Some(secs) if secs > MAX_STREAM_TIMEOUT_SECS => Err(format!("timeout_secs {secs} exceeds the maximum of {MAX_STREAM_TIMEOUT_SECS}")),
+        _ => Ok(()),
+    }
 }
 
 #[derive(Serialize)]
@@ -68,8 +90,10 @@ pub async fn start_exec_stream(
         return Err(AppError::BadRequest("command must not be empty".to_string()));
     }
 
+    validate_stream_timeout(request.timeout_secs).map_err(AppError::BadRequest)?;
+
     let session_id = Uuid::new_v4().to_string();
-    let session = Arc::new(LogSession::new(session_id.clone(), request.command.clone(), request.args.clone()));
+    let session = Arc::new(LogSession::new(session_id.clone(), request.command.clone(), request.args.clone(), request.stdin));
 
     // Opening the vsock connection and registering the session both
     // happen inside this one blocking task, under the sandboxes lock —
@@ -86,7 +110,15 @@ pub async fn start_exec_stream(
             let sandbox = sandboxes.get(&id).ok_or_else(|| AppError::NotFound(id.clone()))?;
             let mut env = sandbox.env.clone();
             env.extend(request.env.clone());
-            let stream = sandbox.vm.open_exec_stream(&request.command, &request.args, &env).map_err(AppError::from)?;
+            let handshake = sandkiln_protocol::ExecStreamHandshake {
+                command: request.command.clone(),
+                args: request.args.clone(),
+                env,
+                session_id: Some(session.id.clone()),
+                timeout_secs: request.timeout_secs,
+                stdin: request.stdin,
+            };
+            let stream = sandbox.vm.open_exec_stream(&handshake).map_err(AppError::from)?;
             sandbox.log_sessions.lock().unwrap().insert(session.id.clone(), session.clone());
             Ok(stream)
         }
@@ -112,6 +144,10 @@ pub struct ExecStreamSummary {
     /// (those only ever exist once something is already finished), but
     /// natural here since a session is listed from the moment it starts.
     exit_code: Option<i32>,
+    /// The guest killed it for reaching `timeout_secs`; only meaningful once `exit_code` is set.
+    timed_out: bool,
+    /// Started with `stdin: true`.
+    stdin: bool,
 }
 
 #[derive(Serialize)]
@@ -136,6 +172,8 @@ pub async fn list_exec_streams(
             args: s.args.clone(),
             started_at_unix: s.started_at.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
             exit_code: s.exit_code(),
+            timed_out: s.timed_out(),
+            stdin: s.has_stdin,
         })
         .collect();
     Ok(Json(ListExecStreamsResponse { sessions }))
@@ -177,7 +215,7 @@ fn pump_exec_stream(mut stream: std::os::unix::net::UnixStream, session: Arc<Log
             Ok(r) => r,
             Err(e) => {
                 tracing::warn!(session_id = %session.id, error = %e, "exec-stream connection ended without a clean exit");
-                session.finish(-1);
+                session.finish(-1, false);
                 return;
             }
         };
@@ -188,13 +226,13 @@ fn pump_exec_stream(mut stream: std::os::unix::net::UnixStream, session: Arc<Log
                     Err(e) => tracing::warn!(session_id = %session.id, error = %e, "dropped an exec-stream chunk with invalid base64"),
                 }
             }
-            Ok(sandkiln_protocol::ExecStreamEvent::Exit { exit_code }) => {
-                session.finish(exit_code);
+            Ok(sandkiln_protocol::ExecStreamEvent::Exit { exit_code, timed_out }) => {
+                session.finish(exit_code, timed_out);
                 return;
             }
             Err(e) => {
                 tracing::warn!(session_id = %session.id, error = %e, "malformed exec-stream event from the guest");
-                session.finish(-1);
+                session.finish(-1, false);
                 return;
             }
         }
@@ -256,5 +294,19 @@ async fn stream_logs(ws: WebSocket, session: Arc<LogSession>) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stream_timeout_is_optional_positive_and_bounded() {
+        assert!(validate_stream_timeout(None).is_ok());
+        assert!(validate_stream_timeout(Some(1)).is_ok());
+        assert!(validate_stream_timeout(Some(MAX_STREAM_TIMEOUT_SECS)).is_ok());
+        assert!(validate_stream_timeout(Some(0)).unwrap_err().contains("at least 1"));
+        assert!(validate_stream_timeout(Some(MAX_STREAM_TIMEOUT_SECS + 1)).unwrap_err().contains("exceeds"));
     }
 }

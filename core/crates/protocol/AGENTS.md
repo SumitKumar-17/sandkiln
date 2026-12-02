@@ -30,11 +30,13 @@ process-related need belongs in `vmm`/`guest-agent`, not here.
   stdout, stderr }` instead of `Exec` — a separate variant, not a flag, since
   there is no exit code and an `Exec` consumer can never mistake a killed
   command for a finished one.
-  Also defines `PtyHandshake { cols, rows }` (not a `Request`/`Response`
+  Also defines `PtyHandshake { cols, rows, session_id? }` (not a `Request`/`Response`
   variant — a PTY session isn't request/response shaped; one framed
   handshake, then raw bytes, see `guest-agent`'s `pty.rs` and `daemon`'s
-  `http/routes/pty.rs`) and `ExecStreamHandshake { command, args }` +
-  `ExecStreamEvent` (`Stdout`/`Stderr`/`Exit`, internally tagged like
+  `http/routes/pty.rs`) and `ExecStreamHandshake { command, args, env, session_id?, timeout_secs?, stdin? }`
+  (every field after `env` is omitted from the wire when unset, so an older agent sees
+  what it always did) + `Request::SessionSignal`/`SessionStdin`/`ResizePty` and
+  `SessionSignal` (term, kill, int, hup) for process control, + `ExecStreamEvent` (`Stdout`/`Stderr`/`Exit`, internally tagged like
   `Response`) for `EXEC_STREAM_PORT` — framing never stops here, a
   structured exit code is part of the contract (see `exec_stream.rs` /
   `http/routes/logs.rs`). Also defines `Request::StartTunnel { tunnel_id,

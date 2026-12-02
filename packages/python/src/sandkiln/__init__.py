@@ -10,7 +10,7 @@ from .image import Image, ImageInfo
 from .pool import Pool, PoolInfo
 from .sandbox import DirEntry, DriveAttachment, ExecResult, MountInfo, Sandbox, SandboxInfo, SnapshotInfo, StopResult
 from .status import DaemonStatus, get_status
-from .streams import ExecStreamSession, LogOutput, LogStream, PtySession
+from .streams import ExecStreamSession, KillResult, LogOutput, LogStream, PtySession
 from .transfer import TransferResult
 from .tunnel import TunnelHandle
 
@@ -25,6 +25,7 @@ __all__ = [
     "DriveAttachment",
     "MountInfo",
     "ExecStreamSession",
+    "KillResult",
     "PtySession",
     "AsyncPtySession",
     "LogStream",

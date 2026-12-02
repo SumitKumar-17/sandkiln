@@ -60,7 +60,7 @@ SDK's calls are occasional, not high-throughput).
   connection (`send`/`recv(timeout)`/iterate/context manager) instead of the
   raw socket the JS SDK returns. Ids are URL-quoted into the request line
   (`pty_path`, `logs_path`) so they cannot inject handshake lines. The
-  daemon applies `cols`/`rows` once; there is no live resize.
+  daemon applies `cols`/`rows` at open and `PtySession.resize()` changes them (a JSON text frame).
 - **`transfer.py` / `atransfer.py`** — `upload_dir`/`download_dir` and
   `TransferResult`, mirroring `packages/sdk/src/transfer.ts`. `download_dir`
   handles untrusted guest input: `safe_child` (one plain path component),

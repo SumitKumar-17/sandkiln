@@ -15,7 +15,7 @@ mod terminate;
 use crate::firecracker_api::ApiClient;
 use crate::jailer::JailLaunch;
 use crate::vsock_client;
-use sandkiln_protocol::{Request, Response, AGENT_PORT, EXEC_STREAM_PORT, PTY_PORT};
+use sandkiln_protocol::{ExecStreamHandshake, PtyHandshake, Request, Response, AGENT_PORT, EXEC_STREAM_PORT, PTY_PORT};
 use std::collections::HashMap;
 use std::io;
 use std::net::Ipv4Addr;
@@ -223,10 +223,11 @@ impl Vm {
     /// `call()`, returns a raw, still-open stream for the session's whole
     /// life rather than one request/response. Retries briefly like
     /// `call()`, though in practice a PTY opens well after boot.
-    pub fn open_pty(&self, cols: u16, rows: u16) -> io::Result<UnixStream> {
+    pub fn open_pty(&self, cols: u16, rows: u16, session_id: Option<&str>) -> io::Result<UnixStream> {
         let started = Instant::now();
+        let handshake = PtyHandshake { cols, rows, session_id: session_id.map(str::to_string) };
         let result = retry_with_backoff(Duration::from_secs(5), Duration::from_millis(1), Duration::from_millis(20), || {
-            vsock_client::open_pty(&self.vsock_socket, PTY_PORT, cols, rows)
+            vsock_client::open_pty(&self.vsock_socket, PTY_PORT, &handshake)
         });
         match &result {
             Ok(_) => tracing::debug!(vm_id = self.id, elapsed_ms = started.elapsed().as_millis(), "pty session opened"),
@@ -239,10 +240,10 @@ impl Vm {
     /// as `open_pty`, but carries framed `ExecStreamEvent`s (see
     /// `EXEC_STREAM_PORT`) instead of raw bytes, and the process has no
     /// controlling terminal (`kiln logs -f`'s mechanism, not a shell).
-    pub fn open_exec_stream(&self, command: &str, args: &[String], env: &HashMap<String, String>) -> io::Result<UnixStream> {
+    pub fn open_exec_stream(&self, handshake: &ExecStreamHandshake) -> io::Result<UnixStream> {
         let started = Instant::now();
         let result = retry_with_backoff(Duration::from_secs(5), Duration::from_millis(1), Duration::from_millis(20), || {
-            vsock_client::open_exec_stream(&self.vsock_socket, EXEC_STREAM_PORT, command, args, env)
+            vsock_client::open_exec_stream(&self.vsock_socket, EXEC_STREAM_PORT, handshake)
         });
         match &result {
             Ok(_) => tracing::debug!(vm_id = self.id, elapsed_ms = started.elapsed().as_millis(), "exec-stream session opened"),

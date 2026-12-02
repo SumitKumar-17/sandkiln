@@ -100,9 +100,9 @@ sandbox.stop()
 - `sandbox.pty(cols=80, rows=24)` — a live interactive shell. Returns a
   `PtySession`: `send(data)` is stdin, `recv(timeout=None)` returns the
   next chunk of output as `bytes` (`None` once the shell ended), and it
-  iterates and works as a context manager. Terminal size applies once at
-  open; there is no live resize.
-- `sandbox.exec_stream(command, args=None, env=None)` — starts a command
+  iterates and works as a context manager. `cols`/`rows` size the terminal at
+  open and `session.resize(cols, rows)` changes it live.
+- `sandbox.exec_stream(command, args=None, env=None, timeout=None, stdin=False)` — starts a command
   detached and returns a session id at once;
   `sandbox.attach_logs(session_id)` returns a `LogStream` that replays
   the captured output then live-tails it (`exit_code` is set from the

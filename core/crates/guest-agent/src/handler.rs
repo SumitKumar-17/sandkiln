@@ -34,6 +34,21 @@ pub fn handle(req: Request) -> Response {
             crate::tunnel::stop(&tunnel_id);
             Response::Ok
         }
+        Request::SessionSignal { session_id, signal } => session_result(crate::sessions::signal(&session_id, signal)),
+        Request::SessionStdin { session_id, data_base64, close } => {
+            match base64::engine::general_purpose::STANDARD.decode(&data_base64) {
+                Ok(bytes) => session_result(crate::sessions::write_stdin(&session_id, bytes, close)),
+                Err(e) => Response::Error { message: format!("stdin data is not valid base64: {e}") },
+            }
+        }
+        Request::ResizePty { session_id, cols, rows } => session_result(crate::sessions::resize(&session_id, cols, rows)),
+    }
+}
+
+fn session_result(result: Result<(), String>) -> Response {
+    match result {
+        Ok(()) => Response::Ok,
+        Err(message) => Response::Error { message },
     }
 }
 

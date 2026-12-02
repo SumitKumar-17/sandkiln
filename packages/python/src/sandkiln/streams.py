@@ -11,6 +11,7 @@ so these classes expose the same thing as a small blocking API: `send()`,
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -37,6 +38,31 @@ class ExecStreamSession:
     args: list[str]
     started_at: datetime
     exit_code: int | None
+    # The guest killed it for reaching its `timeout`; only meaningful once
+    # `exit_code` is set. Both default for daemons older than process control.
+    timed_out: bool = False
+    # Started with `stdin=True`, so `write_exec_stream_stdin()` works.
+    stdin: bool = False
+
+
+@dataclass(frozen=True)
+class KillResult:
+    """What `Sandbox.kill_exec_stream()` did. `exit_code` follows the shell
+    convention for a process stopped by a signal: 128 plus the signal number
+    (143 for SIGTERM, 137 for SIGKILL)."""
+
+    signal: str
+    # A signal was sent; `False` when the session had already ended.
+    signaled: bool
+    # SIGKILL followed because the process outlived the grace period.
+    escalated: bool
+    # The session had ended when the call returned.
+    exited: bool
+    exit_code: int | None
+    timed_out: bool
+
+
+EXEC_STREAM_SIGNALS = ("term", "kill", "int", "hup")
 
 
 @dataclass(frozen=True)
@@ -59,7 +85,64 @@ def exec_stream_session_from_body(body: dict[str, Any]) -> ExecStreamSession:
         args=list(body["args"]),
         started_at=datetime.fromtimestamp(body["started_at_unix"], tz=timezone.utc),
         exit_code=body["exit_code"],
+        timed_out=bool(body.get("timed_out", False)),
+        stdin=bool(body.get("stdin", False)),
     )
+
+
+def kill_result_from_body(body: dict[str, Any]) -> KillResult:
+    return KillResult(
+        signal=body["signal"],
+        signaled=body["signaled"],
+        escalated=body["escalated"],
+        exited=body["exited"],
+        exit_code=body["exit_code"],
+        timed_out=body["timed_out"],
+    )
+
+
+def kill_path(sandbox_id: str, session_id: str, signal: str | None, grace: int | None) -> str:
+    """`DELETE /sandboxes/:id/exec-stream/:session_id` with its options as
+    query parameters; the signal is checked here so a typo fails before a
+    request is made."""
+    path = f"/sandboxes/{quote(sandbox_id, safe='')}/exec-stream/{quote(session_id, safe='')}"
+    params = []
+    if signal is not None:
+        if signal not in EXEC_STREAM_SIGNALS:
+            raise ValueError(f"invalid signal {signal!r}: expected one of {', '.join(EXEC_STREAM_SIGNALS)}")
+        params.append(f"signal={signal}")
+    if grace is not None:
+        if isinstance(grace, bool) or not isinstance(grace, int) or grace < 0:
+            raise ValueError(f"invalid grace: {grace!r}")
+        params.append(f"grace_secs={grace}")
+    return path + (f"?{'&'.join(params)}" if params else "")
+
+
+def stdin_path(sandbox_id: str, session_id: str) -> str:
+    return f"/sandboxes/{quote(sandbox_id, safe='')}/exec-stream/{quote(session_id, safe='')}/stdin"
+
+
+def stdin_body(data: bytes | str | None, close: bool) -> dict[str, Any]:
+    """The `POST .../stdin` body: text as `text`, bytes as base64, and `close`."""
+    import base64
+
+    body: dict[str, Any] = {}
+    if isinstance(data, str):
+        body["text"] = data
+    elif data is not None:
+        body["data_base64"] = base64.b64encode(data).decode("ascii")
+    if close:
+        body["close"] = True
+    return body
+
+
+def resize_frame(cols: int, rows: int) -> str:
+    """The text frame that resizes a PTY session: JSON the daemon recognises
+    as a control message; any other text is terminal input."""
+    for name, value in (("cols", cols), ("rows", rows)):
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 0xFFFF:
+            raise ValueError(f"invalid terminal {name}: {value!r}")
+    return json.dumps({"type": "resize", "cols": cols, "rows": rows}, separators=(",", ":"))
 
 
 def parse_exit_notice(text: str) -> int | None:
@@ -71,7 +154,7 @@ def parse_exit_notice(text: str) -> int | None:
 
 def pty_path(sandbox_id: str, cols: int, rows: int) -> str:
     """`/sandboxes/:id/pty` with the terminal size as query parameters. The
-    daemon applies them once at session start; there is no live resize."""
+    daemon applies them at session start; `PtySession.resize()` changes them later."""
     for name, value in (("cols", cols), ("rows", rows)):
         if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 0xFFFF:
             raise ValueError(f"invalid terminal {name}: {value!r}")
@@ -123,6 +206,13 @@ class PtySession(_Stream):
 
     def send(self, data: bytes | str) -> None:
         self._connection.send(data)
+
+    def resize(self, cols: int, rows: int) -> None:
+        """Resizes the terminal: the shell's window size changes and its
+        foreground programs get SIGWINCH, so an editor or `top` redraws. A guest
+        agent that predates live resize ignores it. Raises `ValueError` unless
+        both are whole numbers from 1 to 65535."""
+        self._connection.send(resize_frame(cols, rows))
 
 
 class LogStream(_Stream):

@@ -67,8 +67,13 @@ Not in the Python SDK.
 - Auth: `?token=` accepted (the master token, a known gap), as neither
   browsers nor Node's `WebSocket` can set headers.
 - Cap: `MAX_PTY_SESSIONS_PER_SANDBOX = 64`, daemon-side.
-- No live resize: `cols`/`rows` apply once at open via `PtyHandshake`. A
-  resize needs a control-message side channel over the same WebSocket.
+- Live resize: a text frame `{"type":"resize","cols":N,"rows":N}` on the same
+  WebSocket resizes the terminal. The daemon names each session (a UUID in the
+  `PtyHandshake`) and sends `Request::ResizePty` on the ordinary agent port; the
+  guest keeps the pty master in a registry (`sessions.rs`) and calls
+  `TIOCSWINSZ`, so the foreground process group gets SIGWINCH. Binary frames and
+  any other text are input as before. An older guest agent ignores the
+  handshake field and answers the request with an error, which the daemon logs.
 
 ## Streamed background exec
 
@@ -93,7 +98,21 @@ time, each getting a replay of everything captured so far, then a live tail.
   complete ordered log. Also: replay then live tail, instant full replay after finish, two
   concurrent attaches (one late) both getting the ordered log.
   `23-exec-stream-logs.sh`.
-- Limits (v1 scope): not carried across resume, fork or restore and lost on
-  daemon restart (daemon-process state, like `pty_session_count`). No
-  kill endpoint, since the guest agent has no registry to signal a child by
-  id. No concurrent-session cap, since sessions share nothing.
+- Process control: `DELETE .../exec-stream/:id` signals the process group
+  (SIGTERM, a grace period, then SIGKILL), `POST .../stdin` writes to a pipe,
+  `timeout_secs` on start makes the guest kill the group itself and mark the
+  session `timed_out`. All three reach the process through a registry in the
+  guest agent (`sessions.rs`) keyed by the session id the daemon puts in the
+  handshake, because the session's own connection only carries output back.
+  Stdin goes through a bounded channel to a writer thread so a process that
+  never reads cannot stall the agent's one-request-at-a-time port: a full queue
+  is a 429. Exit codes follow the shell convention (143, 137 for a signalled
+  process). Old agents ignore the new handshake fields (no kill, stdin or
+  timeout) and answer the control requests with an error the daemon turns into a
+  409 naming the cause. The registry lives in guest memory, so it is captured by
+  a snapshot, but the daemon's own session records are not carried across
+  resume, fork or restore (see below).
+- Limits: the daemon's session records are lost on resume, fork, restore and
+  daemon restart (daemon-process state, like `pty_session_count`); the guest
+  process itself keeps running. No concurrent-session cap, since sessions share
+  nothing.

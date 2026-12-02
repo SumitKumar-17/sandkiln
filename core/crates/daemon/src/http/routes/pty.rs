@@ -18,6 +18,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
 use axum::response::Response;
 use futures_util::{SinkExt, StreamExt};
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -58,9 +59,12 @@ pub async fn pty_session(
     // happens at all -- a caller gets a real HTTP error (404, 409) for a
     // missing sandbox or an already-full session cap, rather than a
     // WebSocket connection that immediately closes with no clear reason.
+    // Names the session in the guest so a resize can find it (`Request::ResizePty`).
+    let session_id = uuid::Uuid::new_v4().to_string();
     let (std_stream, guard) = spawn_blocking_in_current_span("open pty task panicked", {
         let state = state.clone();
         let id = id.clone();
+        let session_id = session_id.clone();
         move || -> Result<(std::os::unix::net::UnixStream, PtySessionGuard), AppError> {
             let sandboxes = state.sandboxes.lock().unwrap();
             let sandbox = sandboxes.get(&id).ok_or_else(|| AppError::NotFound(id.clone()))?;
@@ -74,7 +78,7 @@ pub async fn pty_session(
             sandbox.pty_session_count.fetch_add(1, Ordering::SeqCst);
             let counter = sandbox.pty_session_count.clone();
 
-            match sandbox.vm.open_pty(cols, rows) {
+            match sandbox.vm.open_pty(cols, rows, Some(&session_id)) {
                 Ok(stream) => Ok((stream, PtySessionGuard { counter })),
                 Err(e) => {
                     // The increment above must not outlive a failed open
@@ -95,14 +99,75 @@ pub async fn pty_session(
         // Held for exactly the session's lifetime -- dropped (and so
         // decremented) whenever this async block ends, on any exit path.
         let _guard = guard;
-        proxy_pty(socket, pty_stream).await;
+        proxy_pty(socket, pty_stream, PtyControl { state, sandbox_id: id, session_id }).await;
     }))
+}
+
+/// What a text frame on the PTY WebSocket means. Binary frames are always
+/// terminal input; a text frame is input too (as before), except a JSON object
+/// `{"type":"resize","cols":N,"rows":N}`, which resizes the terminal.
+#[derive(Debug, PartialEq, Eq)]
+enum TextFrame {
+    Input,
+    Resize { cols: u16, rows: u16 },
+    /// A resize control frame with a size that is not 1 to 65535: dropped, not typed into the shell.
+    InvalidResize,
+}
+
+#[derive(Deserialize)]
+struct ControlFrame {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    cols: Option<i64>,
+    #[serde(default)]
+    rows: Option<i64>,
+}
+
+fn classify_text_frame(text: &str) -> TextFrame {
+    // Cheap pre-check: nearly every text frame is a keystroke, not JSON.
+    if !text.trim_start().starts_with('{') {
+        return TextFrame::Input;
+    }
+    let Ok(frame) = serde_json::from_str::<ControlFrame>(text) else { return TextFrame::Input };
+    if frame.kind != "resize" {
+        return TextFrame::Input;
+    }
+    match (frame.cols.and_then(|c| u16::try_from(c).ok()), frame.rows.and_then(|r| u16::try_from(r).ok())) {
+        (Some(cols), Some(rows)) if cols > 0 && rows > 0 => TextFrame::Resize { cols, rows },
+        _ => TextFrame::InvalidResize,
+    }
+}
+
+/// Where a resize goes: the guest agent's session registry, by session id.
+struct PtyControl {
+    state: Arc<AppState>,
+    sandbox_id: String,
+    session_id: String,
+}
+
+impl PtyControl {
+    /// Best effort: a guest agent that predates live resize answers with an
+    /// error, and the terminal simply keeps the size it opened with.
+    async fn resize(&self, cols: u16, rows: u16) {
+        let result = crate::http::routes::exec::call_agent(
+            self.state.clone(),
+            self.sandbox_id.clone(),
+            sandkiln_protocol::Request::ResizePty { session_id: self.session_id.clone(), cols, rows },
+        )
+        .await;
+        match result {
+            Ok(sandkiln_protocol::Response::Ok) => {}
+            Ok(other) => tracing::warn!(session_id = %self.session_id, response = ?other, "terminal resize was not applied"),
+            Err(e) => tracing::warn!(session_id = %self.session_id, error = %e, "terminal resize failed"),
+        }
+    }
 }
 
 /// Pumps bytes in both directions between `ws` and `pty` until either
 /// side closes or errors — at which point the whole session ends, same
 /// as a real terminal disconnecting closes both directions at once.
-async fn proxy_pty(ws: WebSocket, pty: tokio::net::UnixStream) {
+async fn proxy_pty(ws: WebSocket, pty: tokio::net::UnixStream, control: PtyControl) {
     let (mut pty_read, mut pty_write) = pty.into_split();
     let (mut ws_sink, mut ws_stream) = ws.split();
 
@@ -124,7 +189,14 @@ async fn proxy_pty(ws: WebSocket, pty: tokio::net::UnixStream) {
         while let Some(Ok(msg)) = ws_stream.next().await {
             let data = match msg {
                 Message::Binary(b) => b,
-                Message::Text(t) => t.into_bytes(),
+                Message::Text(t) => match classify_text_frame(&t) {
+                    TextFrame::Input => t.into_bytes(),
+                    TextFrame::Resize { cols, rows } => {
+                        control.resize(cols, rows).await;
+                        continue;
+                    }
+                    TextFrame::InvalidResize => continue,
+                },
                 Message::Close(_) => break,
                 // Ping/Pong are handled by axum's WebSocket internally
                 // before a caller ever sees them here.
@@ -139,5 +211,36 @@ async fn proxy_pty(ws: WebSocket, pty: tokio::net::UnixStream) {
     tokio::select! {
         _ = pty_to_ws => {},
         _ = ws_to_pty => {},
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordinary_text_is_terminal_input() {
+        for input in ["ls -la\n", "x", "", "{ not json", "{\"type\":\"other\"}", "[1,2]", "{\"cols\":80}"] {
+            assert_eq!(classify_text_frame(input), TextFrame::Input, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn a_resize_object_is_a_control_frame() {
+        assert_eq!(classify_text_frame(r#"{"type":"resize","cols":120,"rows":40}"#), TextFrame::Resize { cols: 120, rows: 40 });
+        assert_eq!(classify_text_frame(r#"  {"rows":24,"type":"resize","cols":80}"#), TextFrame::Resize { cols: 80, rows: 24 });
+    }
+
+    #[test]
+    fn a_resize_with_a_missing_or_out_of_range_size_is_dropped_not_typed() {
+        for frame in [
+            r#"{"type":"resize"}"#,
+            r#"{"type":"resize","cols":80}"#,
+            r#"{"type":"resize","cols":0,"rows":24}"#,
+            r#"{"type":"resize","cols":80,"rows":70000}"#,
+            r#"{"type":"resize","cols":-1,"rows":24}"#,
+        ] {
+            assert_eq!(classify_text_frame(frame), TextFrame::InvalidResize, "{frame}");
+        }
     }
 }

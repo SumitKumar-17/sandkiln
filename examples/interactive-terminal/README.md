@@ -60,8 +60,10 @@ feels in a real terminal emulator (colors, full-screen programs such as
 
 ## Known limitations
 
-- No live resize — `cols`/`rows` size the session once, at open time.
-  Resizing your terminal after that won't reach the remote shell.
+- `kiln sandbox pty` forwards terminal resizes (a `{"type":"resize"}` text
+  frame, see the PTY docs); this example's own script does not, so resizing
+  its terminal window won't reach the remote shell. Call `Sandbox.resizePty(ws,
+  cols, rows)` to add it.
 - A per-sandbox concurrent-session cap (64) is enforced by the daemon;
   irrelevant for this single-session example, but worth knowing if
   you're scripting many sessions against one sandbox.

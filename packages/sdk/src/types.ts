@@ -241,8 +241,8 @@ export interface ListDirRequestBody {
   path: string;
 }
 
-/** Sizes the terminal once at session start — no live resize yet (see
- * `Sandbox.pty()`). Defaults to 80x24. */
+/** Sizes the terminal at session start (`Sandbox.resizePty()` changes it
+ * later). Defaults to 80x24. */
 export interface PtyOptions {
   cols?: number;
   rows?: number;
@@ -276,6 +276,8 @@ export interface StartExecStreamRequestBody {
   command: string;
   args?: string[];
   env?: Record<string, string>;
+  timeout_secs?: number;
+  stdin?: boolean;
 }
 
 export interface StartExecStreamResponseBody {
@@ -288,6 +290,9 @@ export interface ExecStreamSummaryBody {
   args: string[];
   started_at_unix: number;
   exit_code: number | null;
+  /** Absent on daemons older than process control. */
+  timed_out?: boolean;
+  stdin?: boolean;
 }
 
 export interface ListExecStreamsResponseBody {
@@ -302,6 +307,74 @@ export interface ExecStreamSession {
   args: string[];
   startedAt: Date;
   exitCode: number | null;
+  /** The guest killed it for reaching its `timeoutSeconds`. */
+  timedOut: boolean;
+  /** Started with `stdin: true`, so `writeExecStreamStdin()` works. */
+  stdin: boolean;
+}
+
+/** Options for `Sandbox.execStream()`. */
+export interface ExecStreamOptions extends RunCommandOptions {
+  /** `timeoutSeconds` here bounds the background process itself, not a
+   * request: the guest sends the process group SIGTERM, then SIGKILL 2
+   * seconds later, and the session ends with `timedOut: true`. At least 1 and
+   * at most 604800 (7 days); no limit when omitted. A guest agent older than
+   * process control ignores it. */
+  timeoutSeconds?: number;
+  /** Give the process a stdin pipe to write with `writeExecStreamStdin()`.
+   * Off by default: it reads `/dev/null`. */
+  stdin?: boolean;
+}
+
+/** The signals `killExecStream()` can send. */
+export type ExecStreamSignal = "term" | "kill" | "int" | "hup";
+
+export interface KillExecStreamOptions {
+  /** Default `"term"`. */
+  signal?: ExecStreamSignal;
+  /** Seconds to wait for a clean exit before escalating to SIGKILL (default
+   * 2, at most 60; `0` never escalates). Ignored for `"kill"`. */
+  graceSeconds?: number;
+}
+
+export interface KillExecStreamResponseBody {
+  signal: string;
+  signaled: boolean;
+  escalated: boolean;
+  exited: boolean;
+  exit_code: number | null;
+  timed_out: boolean;
+}
+
+/** What `killExecStream()` did. `exitCode` is the shell convention for a
+ * process stopped by a signal: 128 plus the signal number (143 for SIGTERM,
+ * 137 for SIGKILL). */
+export interface KillExecStreamResult {
+  signal: ExecStreamSignal;
+  /** A signal was sent; `false` when the session had already ended. */
+  signaled: boolean;
+  /** SIGKILL followed because the process outlived the grace period. */
+  escalated: boolean;
+  /** The session had ended when the call returned. */
+  exited: boolean;
+  exitCode: number | null;
+  timedOut: boolean;
+}
+
+export interface StdinRequestBody {
+  data_base64?: string;
+  text?: string;
+  close?: boolean;
+}
+
+export interface StdinResponseBody {
+  written: number;
+  closed: boolean;
+}
+
+export interface WriteStdinOptions {
+  /** Close the pipe after this write, so the process sees end of input. */
+  close?: boolean;
 }
 
 export interface PreviewUrlOptions {

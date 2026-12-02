@@ -1,15 +1,5 @@
 import { InvalidArgumentError } from "commander";
-import type {
-  DaemonStatus,
-  DirEntry,
-  DriveInfo,
-  ExecStreamSession,
-  ImageInfo,
-  MountInfo,
-  PoolInfo,
-  SandboxInfo,
-  SnapshotInfo,
-} from "sandkiln";
+import type { DaemonStatus, DirEntry, DriveInfo, ExecStreamSession, ImageInfo, KillExecStreamResult, MountInfo, PoolInfo, SandboxInfo, SnapshotInfo } from "sandkiln";
 
 /**
  * A plain `Error` here crashes with a raw stack trace instead of the
@@ -229,8 +219,21 @@ export function formatDirEntryList(entries: DirEntry[]): string {
 
 function formatExecStreamLine(session: ExecStreamSession): string {
   const command = [session.command, ...session.args].join(" ");
-  const status = session.exitCode === null ? "running" : `exited ${session.exitCode}`;
+  const status = session.exitCode === null ? "running" : `exited ${session.exitCode}${session.timedOut ? " (timed out)" : ""}`;
   return `${session.id}  ${session.startedAt.toISOString()}  ${status}  ${command}`;
+}
+
+const SIGNAL_NAMES: Record<string, string> = { term: "SIGTERM", kill: "SIGKILL", int: "SIGINT", hup: "SIGHUP" };
+
+/** One line saying what `kiln sandbox kill` did. */
+export function formatKillResult(sessionId: string, result: KillExecStreamResult): string {
+  const name = SIGNAL_NAMES[result.signal] ?? result.signal;
+  if (!result.signaled) {
+    return `session ${sessionId} had already exited with code ${result.exitCode ?? "unknown"}\n`;
+  }
+  const sent = result.escalated ? `${name} ignored, escalated to SIGKILL` : `sent ${name}`;
+  const outcome = result.exited ? `exited with code ${result.exitCode ?? "unknown"}` : "still running (not seen to exit)";
+  return `session ${sessionId}: ${sent}, ${outcome}\n`;
 }
 
 export function formatExecStreamList(sessions: ExecStreamSession[]): string {

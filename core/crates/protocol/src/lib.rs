@@ -7,7 +7,7 @@ mod framing;
 mod messages;
 
 pub use framing::{read_message, write_message};
-pub use messages::{DirEntry, ExecStreamEvent, ExecStreamHandshake, PtyHandshake, Request, Response, TunnelOpen};
+pub use messages::{DirEntry, ExecStreamEvent, ExecStreamHandshake, PtyHandshake, Request, Response, SessionSignal, TunnelOpen};
 
 /// The vsock port the guest agent listens on for exec/file-op requests,
 /// host-connected. Lives here so the two sides can't drift out of sync.

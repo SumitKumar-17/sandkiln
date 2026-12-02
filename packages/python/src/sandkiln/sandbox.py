@@ -12,11 +12,16 @@ from .streams import (
     DEFAULT_COLS,
     DEFAULT_ROWS,
     ExecStreamSession,
+    KillResult,
     LogStream,
     PtySession,
     exec_stream_session_from_body,
+    kill_path,
+    kill_result_from_body,
     logs_path,
     pty_path,
+    stdin_body,
+    stdin_path,
 )
 from .transfer import DEFAULT_CONCURRENCY, Exclude, TransferResult, download_dir, upload_dir
 from .tunnel import TunnelHandle, open_tunnel
@@ -590,22 +595,67 @@ class Sandbox:
         """Opens a live interactive shell, unlike `run_command`'s one-shot
         request and response. Returns a `PtySession`: `send()` is stdin,
         `recv()` yields the shell's interleaved stdout and stderr as `bytes`.
-        `cols`/`rows` size the terminal once at session start; there is no
-        live resize. Raises `SandkilnApiError` when the daemon refuses the
+        `cols`/`rows` size the terminal at session start; `PtySession.resize()`
+        changes it later. Raises `SandkilnApiError` when the daemon refuses the
         session (unknown sandbox `404`, session cap `409`)."""
         connection = WebSocketConnection.connect(self._base_url, pty_path(self.id, cols, rows), self._auth_token)
         return PtySession(connection)
 
-    def exec_stream(self, command: str, args: list[str] | None = None, env: dict[str, str] | None = None) -> str:
+    def exec_stream(
+        self,
+        command: str,
+        args: list[str] | None = None,
+        env: dict[str, str] | None = None,
+        timeout: int | None = None,
+        stdin: bool = False,
+    ) -> str:
         """Starts `command` detached and returns a session id immediately,
         unlike `run_command`, which waits. Output is captured from the moment
         it starts whether or not anything is attached; `attach_logs(id)` gives
         the full history plus a live tail. Not carried across
-        `resume()`/`fork()`. `env` is merged over the sandbox's own."""
+        `resume()`/`fork()`. `env` is merged over the sandbox's own.
+
+        `timeout` (whole seconds, 1 to 604800) makes the guest kill the
+        process after that long: its process group gets SIGTERM, then SIGKILL
+        2 seconds later, and the session ends with `timed_out` set. No limit
+        when omitted; a guest agent older than process control ignores it.
+        `stdin=True` gives the process a stdin pipe for
+        `write_exec_stream_stdin()`; it reads `/dev/null` otherwise. Stop one
+        early with `kill_exec_stream()`."""
         body: dict[str, object] = {"command": command, "args": args or []}
         if env is not None:
             body["env"] = env
+        if timeout is not None:
+            body["timeout_secs"] = timeout
+        if stdin:
+            body["stdin"] = True
         return self._request("POST", f"/sandboxes/{self.id}/exec-stream", body)["id"]
+
+    def kill_exec_stream(self, session_id: str, signal: str | None = None, grace: int | None = None) -> KillResult:
+        """Stops an `exec_stream()` session: sends `signal` (`"term"` by
+        default, or `"kill"`, `"int"`, `"hup"`) to its whole process group,
+        waits for it to end and, if a catchable signal was ignored for `grace`
+        seconds (default 2, at most 60, `0` never escalates), follows with
+        SIGKILL. Safe to repeat: a session that already ended reports
+        `signaled=False`. Raises `SandkilnApiError` with status 404 for an
+        unknown session and 409 when the guest no longer has it running (or
+        its agent predates process control)."""
+        return kill_result_from_body(self._request("DELETE", kill_path(self.id, session_id, signal, grace)))
+
+    def write_exec_stream_stdin(self, session_id: str, data: bytes | str, close: bool = False) -> int:
+        """Writes to the stdin of an `exec_stream(stdin=True)` session: a
+        `str` as UTF-8 (add your own newline), `bytes` as they are, at most 1
+        MiB per call. `close=True` closes the pipe afterwards, which is how a
+        program like `cat` learns the input is over. Returns the number of
+        bytes accepted. Raises `SandkilnApiError` with status 409 when the
+        session was not started with stdin, has exited, or its input is
+        already closed, and 429 when the process is not reading and the
+        buffer is full."""
+        return self._request("POST", stdin_path(self.id, session_id), stdin_body(data, close))["written"]
+
+    def close_exec_stream_stdin(self, session_id: str) -> None:
+        """Closes an `exec_stream(stdin=True)` session's stdin without writing."""
+        self._request("POST", stdin_path(self.id, session_id), stdin_body(None, True))
 
     def list_exec_streams(self) -> list[ExecStreamSession]:
         """Every streamed background exec session tracked against this

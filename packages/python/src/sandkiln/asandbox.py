@@ -33,9 +33,14 @@ from .streams import (
     DEFAULT_COLS,
     DEFAULT_ROWS,
     ExecStreamSession,
+    KillResult,
     exec_stream_session_from_body,
+    kill_path,
+    kill_result_from_body,
     logs_path,
     pty_path,
+    stdin_body,
+    stdin_path,
 )
 from .transfer import DEFAULT_CONCURRENCY, Exclude, TransferResult
 from .sandbox import (
@@ -340,12 +345,35 @@ class AsyncSandbox:
         connection = await AsyncWebSocketConnection.connect(self._base_url, pty_path(self.id, cols, rows), self._auth_token)
         return AsyncPtySession(connection)
 
-    async def exec_stream(self, command: str, args: list[str] | None = None, env: dict[str, str] | None = None) -> str:
+    async def exec_stream(
+        self,
+        command: str,
+        args: list[str] | None = None,
+        env: dict[str, str] | None = None,
+        timeout: int | None = None,
+        stdin: bool = False,
+    ) -> str:
         """Async counterpart to `Sandbox.exec_stream`."""
         body: dict[str, object] = {"command": command, "args": args or []}
         if env is not None:
             body["env"] = env
+        if timeout is not None:
+            body["timeout_secs"] = timeout
+        if stdin:
+            body["stdin"] = True
         return (await self._request("POST", f"/sandboxes/{self.id}/exec-stream", body))["id"]
+
+    async def kill_exec_stream(self, session_id: str, signal: str | None = None, grace: int | None = None) -> KillResult:
+        """Async counterpart to `Sandbox.kill_exec_stream`."""
+        return kill_result_from_body(await self._request("DELETE", kill_path(self.id, session_id, signal, grace)))
+
+    async def write_exec_stream_stdin(self, session_id: str, data: bytes | str, close: bool = False) -> int:
+        """Async counterpart to `Sandbox.write_exec_stream_stdin`."""
+        return (await self._request("POST", stdin_path(self.id, session_id), stdin_body(data, close)))["written"]
+
+    async def close_exec_stream_stdin(self, session_id: str) -> None:
+        """Async counterpart to `Sandbox.close_exec_stream_stdin`."""
+        await self._request("POST", stdin_path(self.id, session_id), stdin_body(None, True))
 
     async def list_exec_streams(self) -> list[ExecStreamSession]:
         """Async counterpart to `Sandbox.list_exec_streams`."""
