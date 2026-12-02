@@ -24,6 +24,8 @@ pub struct Metrics {
     create_phase_duration_ms: Vec<Histogram>,
     /// Indexed by `SnapshotPhase as usize`, parallel to `SnapshotPhase::ALL`.
     snapshot_take_phase_duration_ms: Vec<Histogram>,
+    /// Indexed by `ClaimPhase as usize`, parallel to `ClaimPhase::ALL`.
+    claim_phase_duration_ms: Vec<Histogram>,
 }
 
 /// The sub-phases of a cold `POST /sandboxes` that get their own
@@ -118,6 +120,44 @@ impl SnapshotPhase {
     }
 }
 
+/// The steps of `claim_from_pool`, one `claim_phase_duration_ms` series each.
+/// `HealthCheck`, `EgressApply` and `Metadata` run concurrently, so they do not
+/// sum to `Total`; `Total` is what the caller waited for. `EgressApply` only
+/// records when the create asked for an egress policy. Declaration order must
+/// match `ALL` (asserted below).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClaimPhase {
+    /// `resume_snapshot_by_id`: the VMM resume plus the guest fixup that
+    /// follows it (`Vm::apply_resume_fixup`).
+    Resume,
+    /// The post-resume `exec true` that proves the guest answers.
+    HealthCheck,
+    /// `sandkiln_vmm::egress::apply` for the claimer's policy.
+    EgressApply,
+    /// `Vm::update_metadata`: the claimer's id, name and tags into MMDS.
+    Metadata,
+    /// Everything after those: rewriting the `Sandbox` record and the history row.
+    Bookkeeping,
+    /// The whole `claim_from_pool`.
+    Total,
+}
+
+impl ClaimPhase {
+    pub const ALL: [ClaimPhase; 6] =
+        [ClaimPhase::Resume, ClaimPhase::HealthCheck, ClaimPhase::EgressApply, ClaimPhase::Metadata, ClaimPhase::Bookkeeping, ClaimPhase::Total];
+
+    fn label(self) -> &'static str {
+        match self {
+            ClaimPhase::Resume => "resume",
+            ClaimPhase::HealthCheck => "health_check",
+            ClaimPhase::EgressApply => "egress_apply",
+            ClaimPhase::Metadata => "metadata",
+            ClaimPhase::Bookkeeping => "bookkeeping",
+            ClaimPhase::Total => "total",
+        }
+    }
+}
+
 /// What a create that matched a pool turned out to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PoolClaimOutcome {
@@ -183,6 +223,13 @@ impl Metrics {
                 .iter()
                 .map(|_| Histogram::new(&[1.0, 5.0, 25.0, 100.0, 250.0, 500.0, 1000.0, 2500.0]))
                 .collect(),
+            // A claim is tens of milliseconds end to end and its steps one to
+            // a few milliseconds each, so the layout is finer than the create
+            // phases' at the low end.
+            claim_phase_duration_ms: ClaimPhase::ALL
+                .iter()
+                .map(|_| Histogram::new(&[0.5, 1.0, 2.0, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 1000.0]))
+                .collect(),
         }
     }
 
@@ -236,6 +283,10 @@ impl Metrics {
 
     pub fn record_create_phase_ms(&self, phase: CreatePhase, ms: f64) {
         self.create_phase_duration_ms[phase as usize].observe(ms);
+    }
+
+    pub fn record_claim_phase_ms(&self, phase: ClaimPhase, ms: f64) {
+        self.claim_phase_duration_ms[phase as usize].observe(ms);
     }
 
     pub fn record_snapshot_phase_ms(&self, phase: SnapshotPhase, ms: f64) {
@@ -304,6 +355,14 @@ impl Metrics {
         out.push_str("# TYPE snapshot_take_phase_duration_ms histogram\n");
         for (phase, histogram) in SnapshotPhase::ALL.iter().zip(self.snapshot_take_phase_duration_ms.iter()) {
             histogram.render_labeled("snapshot_take_phase_duration_ms", &format!("phase=\"{}\"", phase.label()), &mut out);
+        }
+
+        out.push_str(
+            "# HELP claim_phase_duration_ms Duration of one step of claiming a warm pool instance (resume, post-resume health check, egress apply, MMDS metadata write, bookkeeping), in milliseconds. health_check, egress_apply and metadata run concurrently and do not sum to total, which is what the caller waited for.\n",
+        );
+        out.push_str("# TYPE claim_phase_duration_ms histogram\n");
+        for (phase, histogram) in ClaimPhase::ALL.iter().zip(self.claim_phase_duration_ms.iter()) {
+            histogram.render_labeled("claim_phase_duration_ms", &format!("phase=\"{}\"", phase.label()), &mut out);
         }
 
         out
@@ -513,6 +572,30 @@ mod tests {
         assert!(text.contains("snapshot_take_phase_duration_ms_bucket{phase=\"create\",le=\"250\"} 0\n"));
         assert!(text.contains("snapshot_take_phase_duration_ms_bucket{phase=\"create\",le=\"500\"} 1\n"));
         assert!(text.contains("snapshot_take_phase_duration_ms_count{phase=\"pause\"} 0\n"));
+    }
+
+    #[test]
+    fn claim_phase_family_renders_one_labelled_series_per_phase() {
+        let metrics = Metrics::new();
+        metrics.record_claim_phase_ms(ClaimPhase::HealthCheck, 1.5);
+
+        let text = metrics.render(0);
+        for phase in ClaimPhase::ALL {
+            assert!(
+                text.contains(&format!("claim_phase_duration_ms_count{{phase=\"{}\"}} ", phase.label())),
+                "phase {phase:?} is missing from the rendered family:\n{text}"
+            );
+        }
+        assert!(text.contains("claim_phase_duration_ms_bucket{phase=\"health_check\",le=\"1\"} 0\n"));
+        assert!(text.contains("claim_phase_duration_ms_bucket{phase=\"health_check\",le=\"2\"} 1\n"));
+        assert!(text.contains("claim_phase_duration_ms_count{phase=\"total\"} 0\n"));
+    }
+
+    #[test]
+    fn claim_phase_discriminants_match_all_ordering() {
+        for (i, phase) in ClaimPhase::ALL.into_iter().enumerate() {
+            assert_eq!(phase as usize, i, "{phase:?} is out of order relative to ClaimPhase::ALL");
+        }
     }
 
     #[test]

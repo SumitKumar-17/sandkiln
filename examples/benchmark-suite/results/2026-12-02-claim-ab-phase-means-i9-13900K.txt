@@ -1,0 +1,127 @@
+=== plain round 1: baseline
+[plain-baseline-r1] pool warm ready: 2; load: 1.53 1.95 2.05
+create_call                 23.11ms  24.31ms  25.01ms  18.66ms  25.20ms  24
+first_command_after_create   2.32ms   2.81ms   3.17ms   1.89ms   3.27ms  24
+create_to_first_command     25.54ms  26.74ms  27.14ms  20.63ms  27.26ms  24
+  claim resume        n=25  mean=15.23ms
+  claim health_check  n=25  mean=5.21ms
+  claim metadata      n=25  mean=0.15ms
+  claim bookkeeping   n=25  mean=0.08ms
+  claim total         n=25  mean=20.68ms
+=== plain round 1: parallel
+[plain-parallel-r1] pool warm ready: 2; load: 1.68 1.88 2.01
+create_call                 22.40ms  24.30ms  24.56ms  18.43ms  24.63ms  24
+first_command_after_create   2.36ms   3.31ms   3.47ms   1.74ms   3.52ms  24
+create_to_first_command     24.74ms  27.37ms  27.81ms  21.24ms  27.93ms  24
+  claim resume        n=25  mean=15.13ms
+  claim health_check  n=25  mean=5.02ms
+  claim metadata      n=25  mean=0.16ms
+  claim bookkeeping   n=25  mean=0.09ms
+  claim total         n=25  mean=20.25ms
+=== plain round 2: parallel
+[plain-parallel-r2] pool warm ready: 2; load: 1.24 1.69 1.93
+create_call                 21.19ms  22.89ms  23.36ms  18.56ms  23.50ms  24
+first_command_after_create   2.23ms   2.90ms   3.22ms   1.68ms   3.31ms  24
+create_to_first_command     23.26ms  25.38ms  25.91ms  20.89ms  26.06ms  24
+  claim resume        n=25  mean=14.58ms
+  claim health_check  n=25  mean=4.28ms
+  claim metadata      n=25  mean=0.15ms
+  claim bookkeeping   n=25  mean=0.12ms
+  claim total         n=25  mean=18.98ms
+=== plain round 2: baseline
+[plain-baseline-r2] pool warm ready: 2; load: 1.40 1.60 1.87
+create_call                 22.54ms  23.33ms  24.49ms  18.39ms  24.83ms  24
+first_command_after_create   2.48ms   3.15ms   3.70ms   1.74ms   3.86ms  24
+create_to_first_command     24.96ms  26.05ms  26.94ms  20.13ms  27.20ms  24
+  claim resume        n=25  mean=14.97ms
+  claim health_check  n=25  mean=4.86ms
+  claim metadata      n=25  mean=0.15ms
+  claim bookkeeping   n=25  mean=0.11ms
+  claim total         n=25  mean=20.10ms
+=== plain round 3: baseline
+[plain-baseline-r3] pool warm ready: 2; load: 1.30 1.52 1.81
+create_call                 22.20ms  23.57ms  23.94ms  19.74ms  24.04ms  24
+first_command_after_create   2.30ms   2.99ms   3.60ms   1.96ms   3.78ms  24
+create_to_first_command     24.67ms  26.06ms  26.57ms  21.76ms  26.71ms  24
+  claim resume        n=25  mean=15.00ms
+  claim health_check  n=25  mean=4.94ms
+  claim metadata      n=25  mean=0.17ms
+  claim bookkeeping   n=25  mean=0.09ms
+  claim total         n=25  mean=20.20ms
+=== plain round 3: parallel
+[plain-parallel-r3] pool warm ready: 2; load: 1.15 1.44 1.75
+create_call                 22.39ms  23.20ms  23.40ms  17.16ms  23.46ms  24
+first_command_after_create   2.48ms   3.48ms   3.60ms   1.80ms   3.62ms  24
+create_to_first_command     24.78ms  26.22ms  26.91ms  20.69ms  27.08ms  24
+  claim resume        n=25  mean=14.89ms
+  claim health_check  n=25  mean=4.90ms
+  claim metadata      n=25  mean=0.17ms
+  claim bookkeeping   n=25  mean=0.10ms
+  claim total         n=25  mean=19.88ms
+=== egress round 1: baseline
+[egress-baseline-r1] pool warm ready: 2; load: 1.10 1.32 1.67
+create_call                 25.09ms  26.45ms  26.69ms  21.95ms  26.76ms  24
+first_command_after_create   2.43ms   2.95ms   3.28ms   1.91ms   3.36ms  24
+create_to_first_command     27.65ms  29.07ms  29.28ms  23.86ms  29.34ms  24
+  claim resume        n=25  mean=14.98ms
+  claim health_check  n=25  mean=4.50ms
+  claim egress_apply  n=25  mean=2.80ms
+  claim metadata      n=25  mean=0.16ms
+  claim bookkeeping   n=25  mean=0.10ms
+  claim total         n=25  mean=22.56ms
+=== egress round 1: parallel
+[egress-parallel-r1] pool warm ready: 2; load: 1.58 1.42 1.67
+create_call                 22.31ms  24.10ms  24.54ms  18.07ms  24.64ms  24
+first_command_after_create   2.49ms   3.61ms   4.02ms   1.57ms   4.13ms  24
+create_to_first_command     24.69ms  27.26ms  27.56ms  20.67ms  27.61ms  24
+  claim resume        n=25  mean=14.93ms
+  claim health_check  n=25  mean=4.61ms
+  claim egress_apply  n=25  mean=2.92ms
+  claim metadata      n=25  mean=0.19ms
+  claim bookkeeping   n=25  mean=0.12ms
+  claim total         n=25  mean=19.66ms
+=== egress round 2: parallel
+[egress-parallel-r2] pool warm ready: 2; load: 1.41 1.41 1.64
+create_call                 20.93ms  22.78ms  22.93ms  18.20ms  22.96ms  24
+first_command_after_create   2.38ms   3.20ms   3.70ms   1.84ms   3.84ms  24
+create_to_first_command     23.18ms  25.75ms  26.20ms  20.13ms  26.33ms  24
+  claim resume        n=25  mean=14.51ms
+  claim health_check  n=25  mean=4.11ms
+  claim egress_apply  n=25  mean=2.87ms
+  claim metadata      n=25  mean=0.16ms
+  claim bookkeeping   n=25  mean=0.12ms
+  claim total         n=25  mean=18.76ms
+=== egress round 2: baseline
+[egress-baseline-r2] pool warm ready: 2; load: 2.07 1.56 1.66
+create_call                 24.26ms  26.50ms  28.22ms  19.86ms  28.73ms  24
+first_command_after_create   2.51ms   3.48ms   3.56ms   1.93ms   3.57ms  24
+create_to_first_command     27.11ms  28.96ms  30.67ms  23.38ms  31.18ms  24
+  claim resume        n=25  mean=14.67ms
+  claim health_check  n=25  mean=4.59ms
+  claim egress_apply  n=25  mean=2.72ms
+  claim metadata      n=25  mean=0.17ms
+  claim bookkeeping   n=25  mean=0.10ms
+  claim total         n=25  mean=22.26ms
+=== egress round 3: baseline
+[egress-baseline-r3] pool warm ready: 2; load: 1.27 1.43 1.60
+create_call                 23.82ms  26.53ms  28.66ms  21.12ms  29.29ms  24
+first_command_after_create   2.19ms   3.00ms   3.07ms   1.92ms   3.09ms  24
+create_to_first_command     26.11ms  29.08ms  30.82ms  23.04ms  31.34ms  24
+  claim resume        n=25  mean=14.60ms
+  claim health_check  n=25  mean=4.31ms
+  claim egress_apply  n=25  mean=2.85ms
+  claim metadata      n=25  mean=0.16ms
+  claim bookkeeping   n=25  mean=0.10ms
+  claim total         n=25  mean=22.02ms
+=== egress round 3: parallel
+[egress-parallel-r3] pool warm ready: 2; load: 1.40 1.42 1.58
+create_call                 22.52ms  23.58ms  23.62ms  18.48ms  23.62ms  24
+first_command_after_create   2.45ms   3.28ms   3.57ms   1.65ms   3.65ms  24
+create_to_first_command     24.86ms  26.22ms  26.42ms  21.82ms  26.48ms  24
+  claim resume        n=25  mean=15.02ms
+  claim health_check  n=25  mean=4.99ms
+  claim egress_apply  n=25  mean=2.96ms
+  claim metadata      n=25  mean=0.17ms
+  claim bookkeeping   n=25  mean=0.10ms
+  claim total         n=25  mean=20.12ms
+ALL-DONE

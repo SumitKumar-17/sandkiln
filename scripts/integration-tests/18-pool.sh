@@ -56,6 +56,10 @@ assert_contains "pool list includes the configured pool" "$pools_body" "it-pool-
 # cold create, though this doesn't assert a specific number (see
 # `docs/benchmarks.md` for real measured numbers; a
 # shared, variable-load dev box makes a hard latency assertion flaky).
+claim_phase_count() { # claim_phase_count <phase>: claim_phase_duration_ms_count so far (only ever grows, so safe under concurrent topics)
+  curl -s "$BASE_URL/metrics" | sed -n "s/^claim_phase_duration_ms_count{phase=\"$1\"} //p"
+}
+claims_before="$(claim_phase_count total)"
 status="$(req POST /sandboxes "{\"name\":\"it-pool-claim-$$\",\"mem_size_mib\":$POOL_MEM,\"tags\":{\"suite\":\"integration\",\"case\":\"pool\"}}")"
 assert_status "claim a sandbox from the pool" 200 "$status"
 CLAIMED_SBX="$(extract id < "$WORKDIR/resp.json")"
@@ -78,6 +82,14 @@ else
   status="$(req POST "/sandboxes/$CLAIMED_SBX/exec" '{"command":"echo","args":["pool-claimed-sandbox-is-alive"]}')"
   assert_status "claimed sandbox actually responds to exec (the post-resume health check passed)" 200 "$status"
   assert_contains "exec output is real, not stale" "$(cat "$WORKDIR/resp.json")" "pool-claimed-sandbox-is-alive"
+
+  claims_after="$(claim_phase_count total)"
+  if [ -n "$claims_before" ] && [ -n "$claims_after" ] && [ "$claims_after" -gt "$claims_before" ]; then
+    pass "the claim was recorded in claim_phase_duration_ms (total count $claims_before -> $claims_after)"
+  else
+    fail "claim_phase_duration_ms{phase=\"total\"} did not grow ('$claims_before' -> '$claims_after')"
+  fi
+  assert_contains "the health check phase was recorded too" "$(curl -s "$BASE_URL/metrics")" 'claim_phase_duration_ms_count{phase="health_check"}'
 
   # MMDS must reflect the caller's real identity too -- see
   # sandkiln_vmm::vm::Vm::update_metadata's doc comment for why a resumed

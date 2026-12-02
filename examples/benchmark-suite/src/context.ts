@@ -35,6 +35,7 @@ export class BenchContext {
       ...this.connection,
       tags: { [RUN_TAG_KEY]: this.runTag },
       ...(this.options.imageId === null ? {} : { imageId: this.options.imageId }),
+      ...(this.options.egressDenyCidr == null ? {} : { egress: { mode: "allow_all" as const, denyCidrs: [this.options.egressDenyCidr] } }),
     });
   }
 

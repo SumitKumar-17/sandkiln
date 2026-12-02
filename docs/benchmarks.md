@@ -190,6 +190,57 @@ The pool replenisher now wakes the moment a claim drains a pool (it used to wait
 
 There is no measurement of the 1500 ms case before this change, so no speedup is claimed for it; the table only records where the pool now keeps up. The product page reads its figure from the newest `warm-pool-on-paced` result.
 
+## Pool claim path (2026-12-02)
+
+A warm `create` used to be unmeasured after the resume: the daemon resumed the
+pool snapshot, then ran the post-resume health check, applied the caller's
+egress policy and wrote the MMDS metadata one after another. The new
+`claim_phase_duration_ms{phase}` family on `/metrics` times each step, and the
+three independent ones (health check over vsock, egress `iptables` on the tap,
+MMDS write to Firecracker's API socket) now run at the same time.
+
+Where a claim goes (mean over the 75 claims of each plain run; the steps overlap
+now, so only `total` is what the caller waited for):
+
+| Phase | Before (sequential) | After (parallel) |
+| --- | ---: | ---: |
+| `resume` | 15.07ms | 14.87ms |
+| `health_check` | 5.00ms | 4.73ms |
+| `metadata` | 0.16ms | 0.16ms |
+| `bookkeeping` | 0.09ms | 0.10ms |
+| `total` | 20.33ms | 19.70ms |
+| `egress_apply` (only with a policy) | 2.79ms | 2.92ms |
+| `total`, with a policy | 22.28ms | 19.51ms |
+
+`resume` is not one step: a debug event (`resume_vm phases`) splits it into about
+4ms leasing the tap (three `ip`/`bridge` subprocess calls), 5.5ms of Firecracker
+loading the snapshot, and 4.4ms for the guest entropy and clock fixup. It runs
+before everything above and is 74% of the claim, so it is where the remaining
+time is; none of it was touched here.
+
+Measured with `examples/benchmark-suite` (`--only create --iterations 24
+--pause-ms 4000`, default warm pool, nothing else running on the box, load
+average about 2 from one background process), three rounds of each daemon build
+alternating order (baseline first in odd rounds, parallel first in even), 72
+samples per cell. The policy runs add `--egress-deny-cidr 10.99.0.0/16`. Files:
+`examples/benchmark-suite/results/2026-12-02-claim-*`.
+
+| Client-side, median (p95) | Before | After |
+| --- | ---: | ---: |
+| `create_to_first_command`, no policy | 25.01ms (26.63) | 24.49ms (26.78) |
+| `create_to_first_command`, with an egress policy | 27.06ms (29.09) | 24.28ms (26.31) |
+| `create_call`, no policy | 22.60ms | 22.11ms |
+| `create_call`, with an egress policy | 24.35ms | 21.90ms |
+
+Reading it: with an egress policy the claim is 2.8ms (12%) faster, because the
+2.8ms of `iptables` now hides behind the 4.7ms health check; a policy no longer
+costs anything measurable on a claim. Without a policy the gain is 0.6ms of the
+claim and 0.5ms of `create_to_first_command`, which is about the size of the
+spread between rounds (the three plain-baseline rounds' claim totals ranged over
+about 1ms), so it should not be read as more than "not slower". The research
+note's 10 to 20 ms estimate of daemon work after the resume was wrong: the work
+after the resume is about 5ms, and the time is in the resume itself.
+
 ## Init-mode image: the agent as PID 1 (2026-11-24)
 
 Lever 1 of the [latency floor](design-notes/latency-floor.md). Same daemon,

@@ -16,6 +16,7 @@ export interface RunArgs {
   markdownOut: string | null;
   allowBusy: boolean;
   imageId: string | null;
+  egressDenyCidr: string | null;
 }
 
 export interface CompareArgs {
@@ -45,6 +46,7 @@ Run options:
   --json FILE        write the diffable JSON result
   --markdown FILE    write a Markdown report
   --image ID         boot every sandbox from this registered image (kiln image create) instead of the default
+  --egress-deny-cidr CIDR  create every sandbox with an egress policy (allow_all, minus this CIDR), to measure the policy's cost on the claim path
   --allow-busy       run even if the daemon already has live sandboxes
 
 compare exits 1 when any metric regressed beyond the threshold.`;
@@ -83,6 +85,7 @@ export function parseCli(argv: readonly string[], env: Record<string, string | u
       json: { type: "string" },
       markdown: { type: "string" },
       image: { type: "string" },
+      "egress-deny-cidr": { type: "string" },
       "allow-busy": { type: "boolean" },
       threshold: { type: "string" },
       "min-delta-ms": { type: "string" },
@@ -122,6 +125,7 @@ export function parseCli(argv: readonly string[], env: Record<string, string | u
     jsonOut: values.json ?? null,
     markdownOut: values.markdown ?? null,
     imageId: values.image === undefined || values.image === "" ? null : values.image,
+    egressDenyCidr: values["egress-deny-cidr"] === undefined || values["egress-deny-cidr"] === "" ? null : values["egress-deny-cidr"],
     allowBusy: values["allow-busy"] ?? false,
   };
 }

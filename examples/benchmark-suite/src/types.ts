@@ -46,6 +46,8 @@ export interface RunOptions {
   execSamples: number;
   /** Registered image every sandbox booted from; null is the daemon default. */
   imageId: string | null;
+  /** CIDR every sandbox's egress policy denies, or null for no policy. Absent in results from before this option. */
+  egressDenyCidr?: string | null;
 }
 
 export interface BenchmarkResult {

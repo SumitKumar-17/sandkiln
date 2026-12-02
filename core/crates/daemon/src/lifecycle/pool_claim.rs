@@ -6,6 +6,7 @@
 //! `crate::lifecycle::pool` for the feature's overall shape.
 
 use crate::http::error::AppError;
+use crate::metrics::ClaimPhase;
 use crate::http::routes::sandbox::CreateSandboxRequest;
 use crate::snapshots::ops::resume::resume_snapshot_by_id;
 use crate::state::AppState;
@@ -149,28 +150,21 @@ pub(crate) async fn claim_from_pool(
     // retaining it would clone its disk, count against
     // `retained_checkpoints_max` and evict users' real checkpoints with every
     // create. The sandbox then runs on the disk the replenisher already made.
+    let claim_started = Instant::now();
     let id = resume_snapshot_by_id(state.clone(), snapshot_id, false).await?;
+    state.metrics.record_claim_phase_ms(ClaimPhase::Resume, claim_started.elapsed().as_secs_f64() * 1000.0);
 
+    // The three steps below do not depend on each other, so they run at the
+    // same time and the claim waits for the slowest instead of their sum:
+    // the health check talks to the guest over vsock, the egress policy is host
+    // iptables on this sandbox's tap, and the MMDS write goes to Firecracker's
+    // API socket. Each records its own `claim_phase_duration_ms`, so those
+    // series do not add up to `total`.
+    //
     // Endpoint copied out first: a crashed resumed guest makes this call block
     // for seconds, and holding the daemon-wide sandbox lock across it froze
     // every other request (measured: GET /sandboxes took 4.9s).
     let endpoint = state.agent_endpoint(&id).expect("resume_snapshot_by_id above just inserted this id");
-    let health_check = spawn_blocking_in_current_span("pool claim health check task panicked", move || {
-        endpoint.call(&sandkiln_protocol::Request::Exec {
-            command: "true".to_string(),
-            args: vec![],
-            env: std::collections::HashMap::new(),
-            timeout_secs: None,
-        })
-    })
-    .await;
-
-    if let Err(e) = health_check {
-        tracing::warn!(sandbox_id = %id, error = %e, "pool-claimed sandbox failed its post-resume health check — tearing it down");
-        destroy_unhealthy_claim(state, id).await;
-        return Err(AppError::from(std::io::Error::other("pool-claimed sandbox failed its post-resume health check")));
-    }
-
     let created_at = SystemTime::now();
     let metadata = serde_json::json!({ "id": id, "name": &request.name, "tags": &request.tags });
     let egress_target = {
@@ -178,46 +172,83 @@ pub(crate) async fn claim_from_pool(
         let sandbox = sandboxes.get(&id).expect("resume_snapshot_by_id above just inserted this id");
         sandbox.network.as_ref().map(|network| (network.config.guest_ip, network.config.tap_device.clone()))
     };
-    // Fatal, not a warning, unlike MMDS staleness below -- silently
-    // handing back an unrestricted sandbox when the caller asked for
-    // egress restrictions is a real security gap. Outside the sandboxes
-    // lock: a real, potentially-slow iptables shell-out.
-    if let (Some(policy), Some((guest_ip, tap_device))) = (&egress, &egress_target) {
-        if let Err(e) = sandkiln_vmm::egress::apply(*guest_ip, tap_device, state.network.uplink(), policy) {
-            destroy_unhealthy_claim(state, id).await;
-            return Err(AppError::from(e));
-        }
-    }
+
+    let health_step = async {
+        let started = Instant::now();
+        let result = spawn_blocking_in_current_span("pool claim health check task panicked", move || {
+            endpoint.call(&sandkiln_protocol::Request::Exec {
+                command: "true".to_string(),
+                args: vec![],
+                env: std::collections::HashMap::new(),
+                timeout_secs: None,
+            })
+        })
+        .await;
+        state.metrics.record_claim_phase_ms(ClaimPhase::HealthCheck, started.elapsed().as_secs_f64() * 1000.0);
+        result
+    };
+    // Outside the sandboxes lock: a real, potentially slow iptables shell-out.
+    let egress_step = async {
+        let (Some(policy), Some((guest_ip, tap_device))) = (egress.clone(), egress_target) else { return Ok(()) };
+        let started = Instant::now();
+        let result = spawn_blocking_in_current_span("pool claim egress apply task panicked", {
+            let state = state.clone();
+            move || sandkiln_vmm::egress::apply(guest_ip, &tap_device, state.network.uplink(), &policy)
+        })
+        .await;
+        state.metrics.record_claim_phase_ms(ClaimPhase::EgressApply, started.elapsed().as_secs_f64() * 1000.0);
+        result
+    };
     // `update_metadata` writes only the MMDS data (the configuration comes
     // back with the snapshot), so it is normally one call. The bounded retry
     // remains for a Firecracker API socket that is momentarily busy.
-    let update_metadata_result = spawn_blocking_in_current_span("MMDS metadata refresh task panicked", {
-        let state = state.clone();
-        let id = id.clone();
-        let metadata = metadata.clone();
-        move || {
-            let mut last_err = None;
-            for attempt in 1..=UPDATE_METADATA_MAX_ATTEMPTS {
-                let result = {
-                    let sandboxes = state.sandboxes.lock().unwrap();
-                    let sandbox = sandboxes.get(&id).expect("resume_snapshot_by_id above just inserted this id");
-                    sandbox.vm.update_metadata(&metadata)
-                };
-                match result {
-                    Ok(()) => return Ok(()),
-                    Err(e) => {
-                        last_err = Some(e);
-                        if attempt < UPDATE_METADATA_MAX_ATTEMPTS {
-                            std::thread::sleep(UPDATE_METADATA_RETRY_DELAY);
+    let metadata_step = async {
+        let started = Instant::now();
+        let result = spawn_blocking_in_current_span("MMDS metadata refresh task panicked", {
+            let state = state.clone();
+            let id = id.clone();
+            move || {
+                let mut last_err = None;
+                for attempt in 1..=UPDATE_METADATA_MAX_ATTEMPTS {
+                    let result = {
+                        let sandboxes = state.sandboxes.lock().unwrap();
+                        let sandbox = sandboxes.get(&id).expect("resume_snapshot_by_id above just inserted this id");
+                        sandbox.vm.update_metadata(&metadata)
+                    };
+                    match result {
+                        Ok(()) => return Ok(()),
+                        Err(e) => {
+                            last_err = Some(e);
+                            if attempt < UPDATE_METADATA_MAX_ATTEMPTS {
+                                std::thread::sleep(UPDATE_METADATA_RETRY_DELAY);
+                            }
                         }
                     }
                 }
+                Err(last_err.expect("loop runs at least once, so this is always populated by then"))
             }
-            Err(last_err.expect("loop runs at least once, so this is always populated by then"))
-        }
-    })
-    .await;
+        })
+        .await;
+        state.metrics.record_claim_phase_ms(ClaimPhase::Metadata, started.elapsed().as_secs_f64() * 1000.0);
+        result
+    };
+    let (health_check, egress_result, update_metadata_result) = tokio::join!(health_step, egress_step, metadata_step);
 
+    if let Err(e) = health_check {
+        tracing::warn!(sandbox_id = %id, error = %e, "pool-claimed sandbox failed its post-resume health check — tearing it down");
+        // Also removes an egress chain the concurrent step may have installed.
+        destroy_unhealthy_claim(state, id).await;
+        return Err(AppError::from(std::io::Error::other("pool-claimed sandbox failed its post-resume health check")));
+    }
+    // Fatal, not a warning, unlike MMDS staleness below -- silently handing
+    // back an unrestricted sandbox when the caller asked for egress
+    // restrictions is a real security gap.
+    if let Err(e) = egress_result {
+        destroy_unhealthy_claim(state, id).await;
+        return Err(AppError::from(e));
+    }
+
+    let bookkeeping_started = Instant::now();
     {
         let mut sandboxes = state.sandboxes.lock().unwrap();
         let sandbox = sandboxes.get_mut(&id).expect("resume_snapshot_by_id above just inserted this id");
@@ -244,6 +275,8 @@ pub(crate) async fn claim_from_pool(
         tracing::warn!(error = %e, sandbox_id = %id, "failed to record sandbox creation in history store");
     }
     state.metrics.record_sandbox_created();
+    state.metrics.record_claim_phase_ms(ClaimPhase::Bookkeeping, bookkeeping_started.elapsed().as_secs_f64() * 1000.0);
+    state.metrics.record_claim_phase_ms(ClaimPhase::Total, claim_started.elapsed().as_secs_f64() * 1000.0);
     tracing::info!(sandbox_id = %id, "claimed a pre-warmed pool instance instead of cold-booting");
     Ok(id)
 }

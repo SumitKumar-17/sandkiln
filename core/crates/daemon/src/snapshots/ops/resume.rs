@@ -314,7 +314,9 @@ pub(crate) async fn resume_vm(
     let state = state.clone();
     let unrecorded = recorded_version.is_none();
     spawn_blocking_in_current_span("resume task panicked", move || {
+        let started = std::time::Instant::now();
         let tap = state.network.lease_tap()?;
+        let lease_elapsed = started.elapsed();
         let vm = match Vm::resume(&ResumeConfig {
             firecracker_bin: state.config.firecracker_bin.clone(),
             snapshot_path,
@@ -334,11 +336,18 @@ pub(crate) async fn resume_vm(
                 return Err(e);
             }
         };
+        let resumed_elapsed = started.elapsed();
         // Best effort: an older guest agent does not know the request, and a
         // resume that otherwise worked is not worth failing over it.
         if let Err(e) = vm.apply_resume_fixup() {
             tracing::warn!(error = %e, "post-resume entropy and clock fixup failed");
         }
+        tracing::debug!(
+            tap_lease_us = lease_elapsed.as_micros(),
+            vm_resume_us = (resumed_elapsed - lease_elapsed).as_micros(),
+            fixup_us = (started.elapsed() - resumed_elapsed).as_micros(),
+            "resume_vm phases"
+        );
         Ok((vm, tap))
     })
     .await

@@ -56,6 +56,14 @@ test("--image selects a registered image; absent or empty means the daemon defau
   assert.equal(withImage.imageId, "init-agent");
   assert.equal(without.imageId, null);
   assert.equal(empty.imageId, null);
+})
+
+test("--egress-deny-cidr sets an egress policy for every sandbox; absent means none", () => {
+  const withCidr = parseCli(["--egress-deny-cidr", "10.0.0.0/8"], {});
+  const without = parseCli([], {});
+  if (withCidr.command !== "run" || without.command !== "run") throw new Error("expected run");
+  assert.equal(withCidr.egressDenyCidr, "10.0.0.0/8");
+  assert.equal(without.egressDenyCidr, null);
 });
 
 test("--pause-ms defaults to 0 and rejects a negative or fractional value", () => {

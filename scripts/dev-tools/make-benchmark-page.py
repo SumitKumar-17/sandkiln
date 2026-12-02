@@ -19,7 +19,7 @@ results = root / "examples/benchmark-suite/results"
 out = root / "docs-site/performance/current-numbers.md"
 
 # Result files that belong to a dedicated scenario below, so the generic "-i9-13900K.json" lookups skip them.
-OTHER_RUNS = ("warm-pool", "image-cold", "snapshot-full", "snapshot-diff", "dirty-tracking")
+OTHER_RUNS = ("warm-pool", "image-cold", "snapshot-full", "snapshot-diff", "dirty-tracking", "claim-")
 
 # (heading, intro, label that selects the newest file, label to exclude or None, metrics shown in order)
 SCENARIOS = [
