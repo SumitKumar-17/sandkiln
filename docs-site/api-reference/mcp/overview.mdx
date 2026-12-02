@@ -40,6 +40,11 @@ npm install -g sandkiln-mcp   # installs the `sandkiln-mcp` command
 |---|---|---|
 | `sandbox_create` | `image`, `vcpu`, `mem_mib`, `name`, `tags`, `env`, `egress` (`allow_all`/`deny_all`), `allow_cidrs` | `sandbox_id` |
 | `sandbox_exec` | `sandbox_id`, `command`, `args`, `env`, `timeout_seconds` (default 60, max 600, never above the daemon's `exec_timeout_secs`) | `exit_code`, `stdout`, `stderr`, truncation flags and total sizes |
+| `sandbox_exec_start` | `sandbox_id`, `command`, `args`, `env`, `timeout_seconds` (kill after this long, up to 7 days; none by default), `stdin` | `session_id` at once |
+| `sandbox_exec_logs` | `sandbox_id`, `session_id`, `wait_seconds` (0 to 60, default 2) | `running`, `exit_code`, `timed_out`, bounded `output`, `notices`; needs Node 22 or newer |
+| `sandbox_exec_list` | `sandbox_id` | sessions with `running`, `exit_code`, `timed_out`, `stdin` |
+| `sandbox_exec_kill` | `sandbox_id`, `session_id`, `signal` (`term`/`kill`/`int`/`hup`), `grace_seconds` | `signaled`, `escalated`, `exited`, `exit_code` |
+| `sandbox_exec_stdin` | `sandbox_id`, `session_id`, `text`, `close` | `bytes_written` |
 | `sandbox_write_file` | `sandbox_id`, `path`, `content`, `encoding` (`utf8`/`base64`) | `bytes_written` (4 MiB limit) |
 | `sandbox_read_file` | `sandbox_id`, `path`, `max_bytes` | `content` as `utf8` or `base64`, `total_bytes`, `truncated` |
 | `sandbox_list_dir` | `sandbox_id`, `path` | up to 500 entries with type, size, mode, mtime |
@@ -54,6 +59,8 @@ npm install -g sandkiln-mcp   # installs the `sandkiln-mcp` command
 Resources: `sandkiln://sandboxes` and `sandkiln://status`.
 
 `sandbox_exec` runs the command directly, not through a shell; use `command: "sh"`, `args: ["-c", "..."]` for pipes. A nonzero exit code is a normal result. Output past the cap keeps its head and tail with a marker between.
+
+The background tools are for commands that outlive one call: start a dev server, poll `sandbox_exec_logs`, stop it with `sandbox_exec_kill`. They are the [exec-stream](/internals/exec-stream) HTTP endpoints, so their sessions are lost across snapshot, resume and fork, and a guest agent that predates process control answers `conflict` to kill and stdin. Live terminal resize is not exposed: a tool call has no interactive PTY to resize.
 
 ## Errors
 

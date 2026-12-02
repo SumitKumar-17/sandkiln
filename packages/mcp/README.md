@@ -48,6 +48,11 @@ depend on the client):
 | --- | --- |
 | `sandbox_create` | Boot a sandbox (image, vcpu, memory, name, tags, env, egress mode and allowed CIDRs). |
 | `sandbox_exec` | Run a command; returns stdout, stderr, exit code. Output is truncated head and tail. |
+| `sandbox_exec_start` | Start a background command (optional `timeout_seconds`, `stdin`); returns a `session_id` at once. |
+| `sandbox_exec_logs` | Read a background command's output so far, waiting up to `wait_seconds` for more; returns on exit. Needs Node 22+. |
+| `sandbox_exec_list` | List a sandbox's background commands, with exit code, `timed_out` and `stdin`. |
+| `sandbox_exec_kill` | Signal a background command's process group (`term`, `kill`, `int`, `hup`), escalating to SIGKILL after a grace period. |
+| `sandbox_exec_stdin` | Write text to a background command's stdin, optionally closing it. |
 | `sandbox_write_file` | Write a text or base64 file (4 MiB limit). |
 | `sandbox_read_file` | Read a file; text as UTF-8, binary as base64; bounded by `max_bytes`. |
 | `sandbox_list_dir` | List a directory (at most 500 entries). |

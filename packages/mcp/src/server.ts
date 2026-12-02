@@ -6,6 +6,7 @@ import type { McpConfig } from "./config.js";
 import { registerResources } from "./resources.js";
 import { SandboxSession } from "./session.js";
 import { registerExecTools } from "./tools/exec.js";
+import { registerExecStreamTools } from "./tools/exec-stream.js";
 import { registerFileTools } from "./tools/files.js";
 import type { ToolContext } from "./tools/register.js";
 import { registerSandboxTools } from "./tools/sandboxes.js";
@@ -18,6 +19,7 @@ export const SERVER_VERSION = "0.1.0";
 const INSTRUCTIONS =
   "Tools for running untrusted or generated code in hardware-isolated sandkiln microVMs. " +
   "Typical flow: sandbox_create, then sandbox_exec / sandbox_write_file / sandbox_read_file, then sandbox_stop. " +
+  "For a long-running command use sandbox_exec_start, then sandbox_exec_logs and sandbox_exec_kill. " +
   "Stop sandboxes you no longer need; any still running when the session ends are stopped automatically.";
 
 export interface SandkilnMcp {
@@ -44,6 +46,7 @@ export function createServer(config: McpConfig): SandkilnMcp {
   const ctx: ToolContext = { config, session, client };
   registerSandboxTools(server, ctx);
   registerExecTools(server, ctx);
+  registerExecStreamTools(server, ctx);
   registerFileTools(server, ctx);
   registerSnapshotTools(server, ctx);
   registerStatusTools(server, ctx);

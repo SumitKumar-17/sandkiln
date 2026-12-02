@@ -79,6 +79,44 @@ const survivors = await call(client, "sandbox_exec", { sandbox_id: id, command: 
 assert.equal(survivors.body.stdout.trim(), "", "sleep survived the timeout");
 step("sandbox_exec timeout kills the process", "no sleep left in the guest");
 
+// Background commands: start, read, feed stdin, kill, and the sandbox-side time limit.
+for (const t of ["sandbox_exec_start", "sandbox_exec_list", "sandbox_exec_logs", "sandbox_exec_kill", "sandbox_exec_stdin"]) {
+  assert.ok(tools.includes(t), `missing tool ${t}`);
+}
+const bg = await call(client, "sandbox_exec_start", { sandbox_id: id, command: "sh", args: ["-c", "echo started; exec sleep 300"] });
+assert.ok(!bg.isError, JSON.stringify(bg.body));
+const bgLogs = await call(client, "sandbox_exec_logs", { sandbox_id: id, session_id: bg.body.session_id, wait_seconds: 1 });
+assert.equal(bgLogs.body.running, true);
+assert.match(bgLogs.body.output, /started/);
+const killed = await call(client, "sandbox_exec_kill", { sandbox_id: id, session_id: bg.body.session_id });
+assert.deepEqual([killed.body.signaled, killed.body.exited, killed.body.exit_code], [true, true, 143]);
+const again = await call(client, "sandbox_exec_kill", { sandbox_id: id, session_id: bg.body.session_id });
+assert.equal(again.body.signaled, false);
+const afterKill = await call(client, "sandbox_exec_logs", { sandbox_id: id, session_id: bg.body.session_id, wait_seconds: 0 });
+assert.deepEqual([afterKill.body.running, afterKill.body.exit_code], [false, 143]);
+step("background start, logs, kill (143), repeat kill", `session=${bg.body.session_id}`);
+
+const cat = await call(client, "sandbox_exec_start", { sandbox_id: id, command: "cat", stdin: true });
+const wrote2 = await call(client, "sandbox_exec_stdin", { sandbox_id: id, session_id: cat.body.session_id, text: "ping\n", close: true });
+assert.equal(wrote2.body.bytes_written, 5);
+const catLogs = await call(client, "sandbox_exec_logs", { sandbox_id: id, session_id: cat.body.session_id, wait_seconds: 5 });
+assert.deepEqual([catLogs.body.running, catLogs.body.exit_code, catLogs.body.output], [false, 0, "ping\n"]);
+const noStdin = await call(client, "sandbox_exec_start", { sandbox_id: id, command: "sleep", args: ["30"] });
+const refused = await call(client, "sandbox_exec_stdin", { sandbox_id: id, session_id: noStdin.body.session_id, text: "x" });
+assert.equal(refused.isError, true);
+assert.equal(refused.body.error.kind, "conflict");
+await call(client, "sandbox_exec_kill", { sandbox_id: id, session_id: noStdin.body.session_id, signal: "kill" });
+step("background stdin echo through cat; stdin on a session without it is a conflict", `kind=${refused.body.error.kind}`);
+
+const limited = await call(client, "sandbox_exec_start", { sandbox_id: id, command: "sleep", args: ["300"], timeout_seconds: 2 });
+await new Promise((r) => setTimeout(r, 5000));
+const limitedList = await call(client, "sandbox_exec_list", { sandbox_id: id });
+const limitedRow = limitedList.body.sessions.find((s) => s.session_id === limited.body.session_id);
+assert.deepEqual([limitedRow.running, limitedRow.timed_out], [false, true]);
+const noSession = await call(client, "sandbox_exec_logs", { sandbox_id: id, session_id: "nope" });
+assert.equal(noSession.body.error.kind, "not_found");
+step("background timeout_seconds kills it (timed_out); unknown session is not_found", `exit_code=${limitedRow.exit_code}`);
+
 const missing = await call(client, "sandbox_exec", { sandbox_id: "does-not-exist", command: "true" });
 assert.equal(missing.isError, true);
 step("structured error", `kind=${missing.body.error.kind} status=${missing.body.error.status}`);

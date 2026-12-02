@@ -12,6 +12,14 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## MCP server: background commands — 2026-12-02
+
+An agent using `sandkiln-mcp` could only run a command to completion. It could not start a server, watch its output, feed it input or stop it.
+
+### Added
+- `sandbox_exec_start` (with `timeout_seconds` and `stdin`), `sandbox_exec_list`, `sandbox_exec_logs`, `sandbox_exec_kill` and `sandbox_exec_stdin`, mirroring the SDK's exec-stream methods. `sandbox_exec_logs` replays the captured output, waits up to `wait_seconds` for more and returns as soon as the command exits; its output is bounded like every other tool result. It needs a global `WebSocket` (Node 22 or newer) and says so when missing.
+- Live PTY resize is not an MCP tool: a call has no interactive terminal to resize.
+
 ## Process control for streamed exec and the PTY — 2026-12-02
 
 A streamed process could not be stopped, fed input or bounded, and a PTY could not be resized after it opened.
