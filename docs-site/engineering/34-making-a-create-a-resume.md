@@ -71,7 +71,7 @@ The guest is already running when step 1 finishes, which is why the first comman
 
 Warm instances come from a background task that wakes every 2 seconds. For each pool below its target it boots one instance, snapshots and stops it, and pushes the snapshot onto the pool. One instance per pool per tick, so a large `warm_count` fills gradually and does not spike boot load. A snapshot also waits for the guest to settle first, the 500 ms floor from the settling-race post, which is paid in the background and not by a caller.
 
-Each warm instance is a full-memory snapshot on disk (512 MiB for the default shape) and holds one guest address for as long as it waits. A background task that takes resources users need is a liability, so it pauses itself.
+Each warm instance is a snapshot on disk (512 MiB apparent for the default shape, about 92 MiB allocated because the file is sparse, measured in the density run) and holds one guest address for as long as it waits. A background task that takes resources users need is a liability, so it pauses itself.
 
 ```mermaid
 flowchart LR
@@ -120,7 +120,7 @@ Paced is 8.9 times faster. Three readings matter.
 
 ## Cost and limits
 
-- **Disk and addresses.** Two warm instances hold two memory files of 512 MiB each and two guest addresses. Every claim triggers a replacement boot and snapshot, so a busy daemon does steady background work.
+- **Disk and addresses.** Two warm instances hold two memory files of 512 MiB apparent size (about 92 MiB each on disk) and two guest addresses. Every claim triggers a replacement boot and snapshot, so a busy daemon does steady background work.
 - **It serves every matching create.** A pool is keyed by shape, so on a shared daemon the shape that is pooled is the shape that is served. The `18-pool` integration topic failed intermittently until it was given shapes no other topic uses (finding 27 in `docs/findings.md` was interference of that kind, not a daemon race).
 - **Only the default shape.** A different image, vCPU count or memory size is still a cold create, unless a pool is configured for it. Warm defaults per image are not built.
 - **A 2 second tick.** The replenisher does not wake when a claim empties the pool, so the refill starts up to 2 seconds later. Wake-on-claim is not built.

@@ -137,6 +137,44 @@ Measured with the default pool's replenishment idle.
 
 Run `2026-11-24-i9-13900K.json`, 2026-11-24, daemon 0.0.1, guest kernel 5.10.223.
 
+## Density: memory per idle sandbox
+
+An idle sandbox is booted, has run one command, and has then been left alone for 30 seconds. Memory is read from `/proc/<pid>/smaps_rollup` of every Firecracker process the daemon owns: *host* is the proportional set size (what the processes cost the host once shared pages are divided among them), *private* is the anonymous part nobody shares. Default shape, 2 vCPUs and 512 MiB declared.
+
+| Sandboxes | Cold boot: host / private MiB each | After 200 MiB churn: host / private MiB each | Resumed from a snapshot: host / private MiB each |
+| ---: | ---: | ---: | ---: |
+| 1 | 96.0 / 93.3 | 296.9 / 294.1 | 53.2 / 9.9 |
+| 4 | 93.2 / 92.5 | 294.2 / 293.5 | 49.4 / 9.8 |
+| 16 | 92.2 / 92.0 | 293.1 / 292.9 | 48.8 / 9.8 |
+| 32 | 91.9 / 91.8 | not measured | 48.9 / 9.8 |
+
+Fitted per round across the counts (median of the rounds):
+
+| State | Host MiB per sandbox | Private MiB per sandbox | Fixed MiB | Sandboxes per GiB |
+| --- | ---: | ---: | ---: | ---: |
+| Cold boot | 91.7 | 91.7 | 5.7 | 11.2 |
+| After 200 MiB churn | 292.9 | 292.8 | 4.7 | 3.5 |
+| Resumed from a snapshot | 48.8 | 9.8 | 3.3 | 21.0 |
+
+Not measured: churned at 32 (memory); churned at 64 (tap pool); cold at 64 (tap pool); resumed at 64 (tap pool). The tap pool (32) is the binding limit for live sandboxes on this box, so every fit for 16 GiB and up reads 32; only 8 GiB with churned guests is bound by memory.
+
+## Density: suspended sandboxes and warm pool entries
+
+| Measurement | Median | Min | Max | Samples |
+| --- | ---: | ---: | ---: | ---: |
+| suspended sandbox, host RAM (MiB) | 0.0 | 0.0 | 0.0 | 5 |
+| suspended sandbox, disk allocated (MiB) | 91.7 | 91.1 | 93.3 | 5 |
+| suspended sandbox, disk file size (MiB) | 512.0 | 512.0 | 512.0 | 5 |
+| warm pool entry, host RAM (MiB) | 0.0 | 0.0 | 0.0 | 3 |
+| warm pool entry, snapshot disk allocated (MiB) | 92.3 | 92.1 | 92.7 | 3 |
+| warm pool entry, snapshot file size (MiB) | 512.0 | 512.0 | 512.0 | 3 |
+| warm pool entry, rootfs volume growth (MiB) | 0.1 | -0.3 | 0.1 | 3 |
+| warm pool entry, CPU to boot and snapshot it | 433 ms | 400 ms | 433 ms | 3 |
+| wake a suspended sandbox, call returns | 16.4 ms | 14.5 ms | 61.0 ms | 5 |
+| first command after waking | 4.16 ms | 3.56 ms | 5.16 ms | 5 |
+
+Run `2026-12-02-density-i9-13900K.json`, 2026-12-02, daemon 0.0.1, guest kernel 5.10.223. 3 rounds of the cold and resumed states, alternating. Page-cache reads of a just-written snapshot are warm.
+
 ## Machine
 
 13th Gen Intel(R) Core(TM) i9-13900K (32 threads), host kernel 6.8.0-138-generic. One shared box that also runs other work, so absolute figures vary run to run.

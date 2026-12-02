@@ -176,7 +176,7 @@ How to read it:
 - **Paced** is the steady state: a pause lets the replenisher refill the pool between creates, so every create is a resume. 233.9ms to 26.4ms, 8.9x faster.
 - **Back to back** exposes the limit: 20 creates in a row drain the 2 warm instances (the first two hit, with a 24ms minimum) and the rest are cold while the pool refills, so the median is cold. A bigger `default_warm_count` or more spacing moves that boundary; it is a capacity setting, not a cap on speed.
 - One paced sample was a 140.6ms create (the maximum); it is left in, cause not established.
-- Cost: each warm instance is a held full-RAM snapshot on disk (512 MiB by default) and one guest address, and every claim triggers a replacement boot and snapshot in the background (replenishment pauses when addresses or disk run low, see `default_warm_count`).
+- Cost: each warm instance is a held snapshot on disk (512 MiB apparent, about 92 MiB actually allocated: the file is sparse, see [Density](#density-2026-12-02)) and one guest address, and every claim triggers a replacement boot and snapshot in the background (replenishment pauses when addresses or disk run low, see `default_warm_count`).
 
 ### Replenish on claim (2026-11-24)
 
@@ -189,6 +189,31 @@ The pool replenisher now wakes the moment a claim drains a pool (it used to wait
 | none, 20 back to back | 227.5ms (343.0); mostly cold, a pool of 2 cannot cover a burst of 20 |
 
 There is no measurement of the 1500 ms case before this change, so no speedup is claimed for it; the table only records where the pool now keeps up. The product page reads its figure from the newest `warm-pool-on-paced` result.
+
+## Density (2026-12-02)
+
+`examples/benchmark-suite --only density` measures what idle sandboxes cost the host, run as root on the daemon's host with the default pool off (Firecracker is not dumpable, so its `smaps_rollup` is unreadable otherwise). Method: boot N sandboxes, run one command, wait 30 s, sum `Pss`, `Pss_Anon` and `Pss_File` over the daemon's Firecracker children; a line through (N, total) per round gives per-sandbox cost and a fixed part. Three rounds, cold and resumed alternating. Result `examples/benchmark-suite/results/2026-12-02-density-i9-13900K.json` (all rows kept under `details`); the generated [current numbers](/performance/current-numbers) page has the tables. Default shape (2 vCPU, 512 MiB declared), 64 GiB box shared with other work.
+
+| State | Host MiB per idle sandbox | Private MiB | Sandboxes per GiB |
+| --- | ---: | ---: | ---: |
+| Cold boot | 91.7 | 91.7 | 11.2 |
+| After writing and freeing 200 MiB in the guest | 292.9 | 292.8 | 3.5 |
+| Resumed from a snapshot | 48.8 | 9.8 | 21.0 |
+| Suspended (snapshot, no process) | 0 | 0 | disk only: 91.7 MiB each |
+
+What it says:
+- A booted 512 MiB guest costs about 92 MiB, not 512: the host only backs pages the guest touched.
+- **Churn is not given back.** A guest that wrote and freed 200 MiB keeps all of it resident on the host (retained 201 MiB), so a sandbox that ever ran a heavy job costs its high-water mark. The balloon / free page reporting item in the research note is the fix; this is its baseline.
+- A resumed sandbox costs about half a cold one: 9.8 MiB private plus about 39 MiB of file-backed pages shared with the page cache. Those are real pages of the memory file, counted once however many clones map them.
+- **A warm pool entry is not 512 MiB.** Its snapshot file is 512 MiB apparent but 92.3 MiB allocated, it has no process (0 MiB RAM), its rootfs is a reflink clone (300 MiB apparent, about 0.1 MiB of volume growth), and it holds one guest address. Refilling one costs about 430 ms of CPU (boot, settle, snapshot; the daemon process tree, so it includes the daemon's own small share). The docs that said "full-RAM, 512 MiB" were corrected. Writing the entry also left about 129 MiB of evictable page cache per entry.
+- Waking a suspended sandbox: 16.4 ms median call plus 4.2 ms to the first command, with the snapshot files in the page cache.
+- Limits on this box: the 32-tap pool bounds live sandboxes at 32 whatever the RAM (16 GiB and up all fit 32); the /24 bounds sandboxes plus held snapshots at 253. The memory line alone would allow roughly 11 cold or 21 resumed sandboxes per GiB.
+
+Surprises and caveats, recorded as found:
+- The first quick trial of the resumed state read about 3.8 MiB private; the full run reads 9.8 MiB with 3 rounds agreeing. The trial used a 3 s settle and 1 to 2 sandboxes; the cause (guest activity in the first seconds after a resume, or the larger counts) was not isolated, so the full run's figure is the one reported.
+- Counts of 64 were skipped (tap pool), and churned at 32 was skipped by the suite's own 50%-of-available-memory guard (estimate 371 MiB each).
+- The pool-entry CPU and page-cache figures are one entry's worth of a shared daemon process, from 3 pool sizes (1, 4, 16); treat them as directional.
+- Wake was measured with warm page cache only; a cold-cache wake needs dropping caches (root) and is left for the prefetch experiment.
 
 ## Pool claim path (2026-12-02)
 

@@ -37,6 +37,7 @@ a stated gap; **planned** not built.
 | Security | partial | Bridge isolation, ceilings, rate limits, `max_sandboxes` and a maximum sandbox lifetime done. Jailer is opt-in and verified working on the dev box (finding 32 fixed). No seccomp. No seccomp. |
 | Auth | partial | Single bearer token. Preview URLs are short-lived and signed (the master token is not accepted in a URL); the WebSocket routes still take `?token=`. Per-token scoping planned. |
 | Images | partial | Register and boot prebuilt ext4 images. No OCI conversion, no managed catalog. |
+| Density measurement | done | Opt-in `density` scenario in the benchmark suite: cold 92 MiB, resumed 49 MiB, churn not returned to the host (201 MiB retained), pool entry 92 MiB on disk. Free page reporting and pressure-driven suspend (research note rows 4 and 5) are the follow-ups it motivates. |
 | Observability | done | Structured logs, request ids, `/metrics`, JSON logs, console capture. `GET /status` shipped with `kiln status` and SDK `getStatus`/`get_status`. |
 | History store | done | Sqlite record of every sandbox and how it ended. Live sandboxes do not survive a daemon crash. |
 | JS/TS SDK, Python SDK (sync and async), CLI | done | Published to npm and PyPI (`sandkiln`, `sandkiln-cli`). Gaps are the ones named in the rows above. |

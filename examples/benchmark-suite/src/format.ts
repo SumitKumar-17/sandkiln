@@ -9,6 +9,8 @@ export function formatValue(value: number, unit: Unit): string {
     if (value < 100) return `${value.toFixed(2)}ms`;
     return `${value.toFixed(1)}ms`;
   }
+  if (unit === "MiB") return `${value.toFixed(1)} MiB`;
+  if (unit === "count") return Number.isInteger(value) ? value.toFixed(0) : value.toFixed(1);
   return `${value.toFixed(1)}/s`;
 }
 

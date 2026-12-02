@@ -19,7 +19,7 @@ results = root / "examples/benchmark-suite/results"
 out = root / "docs-site/performance/current-numbers.md"
 
 # Result files that belong to a dedicated scenario below, so the generic "-i9-13900K.json" lookups skip them.
-OTHER_RUNS = ("warm-pool", "image-cold", "snapshot-full", "snapshot-diff", "dirty-tracking", "claim-")
+OTHER_RUNS = ("warm-pool", "image-cold", "snapshot-full", "snapshot-diff", "dirty-tracking", "claim-", "density")
 
 # (heading, intro, label that selects the newest file, label to exclude or None, metrics shown in order)
 SCENARIOS = [
@@ -173,6 +173,81 @@ for heading, intro, label, exclude, metrics, *rest in SCENARIOS:
     if not env_done:
         host = f"{env['hostCpu']}, host kernel {env['hostKernel']}"
         env_done = True
+# Density: the newest result of the density scenario, if one is recorded.
+density_files = sorted(results.glob("*-density-*.json"))
+DENSITY = json.loads(density_files[-1].read_text()) if density_files else None
+if DENSITY:
+    dm = DENSITY["metrics"]
+    dd = DENSITY["details"]["density"]
+    denv = DENSITY["environment"]
+
+    def mmed(name):
+        return statistics.median(dm[name]["samples"])
+
+    def per_count(state):
+        """Median over rounds of host MiB (PSS) and private MiB per sandbox, by count."""
+        out = {}
+        for r in dd["rows"]:
+            if r["state"] == state and r["processes"] == r["count"]:
+                out.setdefault(r["count"], []).append((r["pssMiB"] / r["count"], r["anonMiB"] / r["count"]))
+        return {n: (statistics.median(a for a, _ in v), statistics.median(b for _, b in v), len(v)) for n, v in sorted(out.items())}
+
+    states = [("cold", "Cold boot"), ("churned", "After 200 MiB churn"), ("resumed", "Resumed from a snapshot")]
+    lines += [
+        "## Density: memory per idle sandbox",
+        "",
+        "An idle sandbox is booted, has run one command, and has then been left alone for "
+        f"{DENSITY['options']['settleSecs']} seconds. Memory is read from `/proc/<pid>/smaps_rollup` of every Firecracker process the daemon owns: "
+        "*host* is the proportional set size (what the processes cost the host once shared pages are divided among them), *private* is the anonymous part nobody shares. "
+        "Default shape, 2 vCPUs and 512 MiB declared.",
+        "",
+        "| Sandboxes | " + " | ".join(f"{label}: host / private MiB each" for _, label in states) + " |",
+        "| ---: | " + " | ".join("---:" for _ in states) + " |",
+    ]
+    tables = {s: per_count(s) for s, _ in states}
+    for n in sorted({n for t in tables.values() for n in t}):
+        cells = []
+        for s, _ in states:
+            v = tables[s].get(n)
+            cells.append(f"{v[0]:.1f} / {v[1]:.1f}" if v else "not measured")
+        lines.append(f"| {n} | " + " | ".join(cells) + " |")
+    lines += ["", "Fitted per round across the counts (median of the rounds):", "", "| State | Host MiB per sandbox | Private MiB per sandbox | Fixed MiB | Sandboxes per GiB |", "| --- | ---: | ---: | ---: | ---: |"]
+    for s, label in states:
+        if f"idle_pss_mib_per_sandbox_{s}" in dm:
+            lines.append(f"| {label} | {mmed(f'idle_pss_mib_per_sandbox_{s}'):.1f} | {mmed(f'idle_private_mib_per_sandbox_{s}'):.1f} | {mmed(f'fixed_pss_mib_{s}'):.1f} | {mmed(f'sandboxes_per_gib_{s}'):.1f} |")
+    if dd["skipped"]:
+        seen = sorted({(x["state"], x["count"], x["reason"].split(":")[0]) for x in dd["skipped"]})
+        lines += ["", "Not measured: " + "; ".join(f"{s} at {c} ({why})" for s, c, why in seen) + ". The tap pool (32) is the binding limit for live sandboxes on this box, so every fit for 16 GiB and up reads 32; only 8 GiB with churned guests is bound by memory."]
+    lines += [
+        "",
+        "## Density: suspended sandboxes and warm pool entries",
+        "",
+        "| Measurement | Median | Min | Max | Samples |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for name, label in [
+        ("suspended_ram_mib", "suspended sandbox, host RAM (MiB)"),
+        ("suspended_disk_mib_per_sandbox", "suspended sandbox, disk allocated (MiB)"),
+        ("suspended_apparent_mib_per_sandbox", "suspended sandbox, disk file size (MiB)"),
+        ("pool_entry_ram_mib", "warm pool entry, host RAM (MiB)"),
+        ("pool_entry_disk_mib", "warm pool entry, snapshot disk allocated (MiB)"),
+        ("pool_entry_apparent_mib", "warm pool entry, snapshot file size (MiB)"),
+        ("pool_entry_rootfs_volume_mib", "warm pool entry, rootfs volume growth (MiB)"),
+    ]:
+        if name in dm:
+            s = dm[name]["samples"]
+            lines.append(f"| {label} | {statistics.median(s):.1f} | {min(s):.1f} | {max(s):.1f} | {len(s)} |")
+    for name, label in [("pool_entry_refill_cpu_ms", "warm pool entry, CPU to boot and snapshot it"), ("wake_call", "wake a suspended sandbox, call returns"), ("wake_first_command", "first command after waking")]:
+        if name in dm:
+            s = dm[name]["samples"]
+            lines.append(f"| {label} | {ms(statistics.median(s))} | {ms(min(s))} | {ms(max(s))} | {len(s)} |")
+    lines += [
+        "",
+        f"Run `{density_files[-1].name}`, {denv['date'][:10]}, daemon {denv['daemonVersion']}, guest kernel {denv['guestKernel']}. "
+        f"{DENSITY['options']['densityRounds']} rounds of the cold and resumed states, alternating. Page-cache reads of a just-written snapshot are warm.",
+        "",
+    ]
+
 lines += ["## Machine", "", f"{host}. One shared box that also runs other work, so absolute figures vary run to run.", ""]
 text = "\n".join(lines)
 
@@ -196,11 +271,16 @@ FAST_ROWS = [
     ("command in a running sandbox", med(BASE, OTHER_RUNS, "exec_roundtrip")),
 ]
 
+DENSITY_ROWS = []
+if DENSITY:
+    for key, label in (("cold", "cold boot"), ("churned", "after 200 MiB churn"), ("resumed", "resumed from a snapshot")):
+        if f"idle_pss_mib_per_sandbox_{key}" in DENSITY["metrics"]:
+            DENSITY_ROWS.append((label, statistics.median(DENSITY["metrics"][f"idle_pss_mib_per_sandbox_{key}"]["samples"])))
 
 WIDTH = 20  # squares for the longest bar in a group
 
 
-def bars(title: str, rows, square: str) -> str:
+def bars(title: str, rows, square: str, fmt=None) -> str:
     """A table of horizontal bars made of coloured squares.
 
     Plain Markdown, so it renders the same on every surface and needs no script
@@ -212,7 +292,7 @@ def bars(title: str, rows, square: str) -> str:
     lines = [f"| {title} | | Median |", "| --- | --- | ---: |"]
     for name, v in rows:
         n = max(1, round(v / longest * WIDTH))
-        lines.append(f"| {name} | {square * n} | **{ms(v)}** |")
+        lines.append(f"| {name} | {square * n} | **{(fmt or ms)(v)}** |")
     return "\n".join(lines)
 
 
@@ -222,6 +302,12 @@ block = "\n".join(
         bars("Create to first command", CREATE_ROWS, "\U0001F7E6"),
         "",
         bars("Resume, fork and commands", FAST_ROWS, "\U0001F7E9"),
+        "",
+        *(
+            ["", bars("Memory per idle sandbox (host MiB)", DENSITY_ROWS, "\U0001F7E8", lambda v: f"{v:.0f} MiB")]
+            if DENSITY_ROWS
+            else []
+        ),
         "",
         "*Each group is scaled to its own longest bar. Medians of recorded runs on one shared machine.*",
         "<!-- bench:end -->",

@@ -53,6 +53,13 @@ Set an `auth_token` before listening beyond localhost. Full walk-through: [self-
 | 1st command after fork | 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 | **7.46 ms** |
 | command in a running sandbox | 🟩🟩🟩 | **1.76 ms** |
 
+
+| Memory per idle sandbox (host MiB) | | Median |
+| --- | --- | ---: |
+| cold boot | 🟨🟨🟨🟨🟨🟨 | **92 MiB** |
+| after 200 MiB churn | 🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨🟨 | **293 MiB** |
+| resumed from a snapshot | 🟨🟨🟨 | **49 MiB** |
+
 *Each group is scaled to its own longest bar. Medians of recorded runs on one shared machine.*
 <!-- bench:end -->
 
