@@ -8,6 +8,9 @@ for key in version uptime_secs counts tap_pool rootfs_clones disk warnings; do
   assert_contains "status has '$key'" "$body" "\"$key\""
 done
 
+fc_version="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("firecracker_version") or "")' <<<"$body")"
+if [[ "$fc_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then pass "status reports the Firecracker release ($fc_version)"; else fail "status firecracker_version is '$fc_version', expected vMAJOR.MINOR.PATCH"; fi
+
 status="$(req POST /sandboxes '{"tags":{"suite":"integration","case":"status"}}')"
 assert_status "create sandbox for the status check" 200 "$status"
 SBX_STATUS="$(extract id < "$WORKDIR/resp.json")"

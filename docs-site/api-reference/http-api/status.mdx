@@ -10,6 +10,7 @@ Operator view of the daemon. Behind the bearer token (unlike `/metrics`) because
 | Field | Meaning |
 |---|---|
 | `version`, `uptime_secs` | Daemon build version and seconds since start. |
+| `firecracker_version` | The Firecracker release the daemon drives (`v1.18.0`), read from the binary at startup; `null` if it could not be queried. A snapshot only restores under the same `major.minor`, so check this before moving snapshots between hosts. |
 | `auth_enabled`, `jailer_enabled` | Whether `auth_token` is set and whether sandboxes boot under the jailer. |
 | `counts` | `sandboxes` (live), `held_snapshots`, `retired_checkpoints`, `pools`, `pool_warm_ready`. |
 | `limits` | `max_sandboxes` and `max_sandbox_lifetime_secs`, each `null` when unlimited. |

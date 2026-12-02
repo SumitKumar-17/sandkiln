@@ -15,6 +15,13 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Firecracker version in `/status` — 2026-12-02
+
+Which Firecracker a daemon drives decides which snapshots it can restore (one minor version), but the only way to see it was the daemon log.
+
+### Added
+- `GET /status` carries `firecracker_version` (`v1.18.0`, read from the binary at startup, `null` if it could not be queried). JS/TS SDK `DaemonStatus.firecrackerVersion`, Python `DaemonStatus.firecracker_version` (both absent on an older daemon), and `kiln status` prints it in its first line. Integration topic `27-status` checks the shape.
+
 ## MCP server: background commands — 2026-12-02
 
 An agent using `sandkiln-mcp` could only run a command to completion. It could not start a server, watch its output, feed it input or stop it.

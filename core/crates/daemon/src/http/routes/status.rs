@@ -76,6 +76,8 @@ pub struct RootfsClones {
 #[derive(Serialize)]
 pub struct Status {
     pub version: &'static str,
+    /// The Firecracker release the daemon drives (`v1.18.0`), read once at startup; `null` when the binary could not be queried.
+    pub firecracker_version: Option<String>,
     pub uptime_secs: u64,
     pub auth_enabled: bool,
     pub jailer_enabled: bool,
@@ -189,6 +191,7 @@ pub async fn status(State(state): State<Arc<AppState>>) -> Json<Status> {
     let warnings = warnings(&tap_pool, &ip_pool, &disk, &clones, auth_enabled);
     Json(Status {
         version: env!("CARGO_PKG_VERSION"),
+        firecracker_version: state.firecracker_version.clone(),
         uptime_secs: state.started_at.elapsed().as_secs(),
         auth_enabled,
         jailer_enabled: state.config.jailer.is_some(),

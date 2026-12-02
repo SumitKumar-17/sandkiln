@@ -257,7 +257,7 @@ function humanDuration(secs: number): string {
 
 export function formatStatus(s: DaemonStatus): string {
   const lines = [
-    `sandkilnd ${s.version}  up ${humanDuration(s.uptimeSecs)}  auth ${s.authEnabled ? "on" : "OFF"}  jailer ${s.jailerEnabled ? "on" : "off"}`,
+    `sandkilnd ${s.version}${s.firecrackerVersion ? `  firecracker ${s.firecrackerVersion}` : ""}  up ${humanDuration(s.uptimeSecs)}  auth ${s.authEnabled ? "on" : "OFF"}  jailer ${s.jailerEnabled ? "on" : "off"}`,
     `sandboxes   ${s.counts.sandboxes} live, ${s.sandboxesCreatedTotal} created since start`,
     `snapshots   ${s.counts.heldSnapshots} held, ${s.counts.retiredCheckpoints} retired`,
     `pools       ${s.counts.pools} configured, ${s.counts.poolWarmReady} warm ready`,

@@ -648,6 +648,8 @@ export interface ListMountsResponseBody {
 /** Wire shape of `GET /status`. */
 export interface DaemonStatusBody {
   version: string;
+  /** Absent on daemons older than this field; `null` when the daemon could not query its Firecracker binary. */
+  firecracker_version?: string | null;
   uptime_secs: number;
   auth_enabled: boolean;
   jailer_enabled: boolean;
@@ -672,6 +674,8 @@ export interface DaemonStatusBody {
 /** Host health and capacity (`getStatus`). */
 export interface DaemonStatus {
   version: string;
+  /** Firecracker release the daemon drives, such as `v1.18.0`; absent when unknown or on an older daemon. */
+  firecrackerVersion?: string;
   uptimeSecs: number;
   authEnabled: boolean;
   jailerEnabled: boolean;

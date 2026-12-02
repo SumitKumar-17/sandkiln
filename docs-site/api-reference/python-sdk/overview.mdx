@@ -33,7 +33,7 @@ same_sandbox = Sandbox.create()
 
 ## Daemon status
 
-`get_status(base_url=None, auth_token=None)` returns host health and capacity as a frozen `DaemonStatus` dataclass; `sandkiln.astatus.get_status` is the `asyncio` version. See [`GET /status`](/api-reference/http-api/status).
+`get_status(base_url=None, auth_token=None)` returns host health and capacity (including `firecracker_version`) as a frozen `DaemonStatus` dataclass; `sandkiln.astatus.get_status` is the `asyncio` version. See [`GET /status`](/api-reference/http-api/status).
 
 ```python
 from sandkiln import get_status

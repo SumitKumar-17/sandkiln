@@ -5,7 +5,7 @@ description: Show daemon health and capacity.
 
 ## `kiln status`
 
-Prints the daemon's [`GET /status`](/api-reference/http-api/status) document: version and uptime, live sandboxes, snapshots, pools, tap devices free, rootfs clone methods, disk headroom, and any warnings.
+Prints the daemon's [`GET /status`](/api-reference/http-api/status) document: version, Firecracker release and uptime, live sandboxes, snapshots, pools, tap devices free, rootfs clone methods, disk headroom, and any warnings.
 
 | Option | What it does |
 |---|---|
@@ -15,7 +15,7 @@ Exits `0` when healthy and `2` when there are warnings, so it works as a scripte
 
 ```text
 $ kiln status
-sandkilnd 0.0.1  up 0m 52s  auth OFF  jailer off
+sandkilnd 0.0.1  firecracker v1.18.0  up 0m 52s  auth OFF  jailer off
 sandboxes   0 live, 0 created since start
 snapshots   0 held, 0 retired
 pools       0 configured, 0 warm ready
