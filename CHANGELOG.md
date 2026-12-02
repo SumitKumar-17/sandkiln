@@ -12,6 +12,18 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Egress safety defaults — 2026-12-02
+
+A sandbox could reach services on the host itself and any link-local address. Evidence and design: `docs/findings.md` finding 35.
+
+### Added
+- `egress_safety_defaults` (`SANDKILN_EGRESS_SAFETY_DEFAULTS`, default `true`): always-on chains installed at daemon start. `SK-HARD-DENY` drops `169.254.0.0/16` and the bridge subnet in front of every per-sandbox policy; `SK-INPUT` and `SK-INPUT6` drop everything a sandbox sends to the host except DNS and ping to the gateway, neighbour discovery and replies to host-initiated connections. `false` removes them.
+- Integration topic `35-egress-safety-defaults`: from inside sandboxes, a host service is unreachable through the gateway, LAN and IPv6 link-local addresses, with and without an `allow_cidrs` entry naming the host.
+- `sandkiln_vmm::network_safety` and `NetworkManager::apply_safety_defaults`.
+
+### Changed
+- Every per-sandbox egress chain starts with a jump to `SK-HARD-DENY`, so `allow_cidrs` can no longer open link-local or the bridge subnet.
+
 ## Firecracker 1.18.0 and snapshot version records — 2026-12-02
 
 The pinned Firecracker moves from v1.16.1, inside the range of CVE-2026-122192, to v1.18.0. Evidence and the snapshot incompatibility found on the way: `docs/findings.md` finding 34.

@@ -377,6 +377,21 @@ failed load carries a hint. The full suite passed 458 of 458 on 1.18.0,
 `restart-test.sh` gained the mismatch case, and `examples-smoke` passed 12 with
 one skipped (needs S3).
 
+### 35. A sandbox could reach services on the host itself. FIXED
+Checked live because the research note could not say: with a listener bound to
+`0.0.0.0` on the daemon host, a default sandbox got an HTTP 200 through the
+gateway address and through the host's LAN address, and a listener on `::` was
+reachable over the bridge's IPv6 link-local address. `INPUT` had policy ACCEPT
+and no rule from the bridge, only `FORWARD` was ever filtered. Firecracker's
+guide says its quick-start rules leave this open. The daemon (loopback only on
+the box) was not reachable, but only because of its bind address. The fix is
+three always-on chains, `SK-HARD-DENY` (link-local and bridge subnet, ahead of
+every per-sandbox chain), `SK-INPUT` and `SK-INPUT6`, behind
+`egress_safety_defaults`. Verified after the change by integration topic
+`35-egress-safety-defaults` (it fails on the unfixed daemon with the guest
+getting `open`), by drop counters on a link-local connect, and by the full
+suite (471 of 471).
+
 ### 27. Pool claim bookkeeping under full-suite load. FIXED (test isolation)
 Intermittent `18-pool` failures: `warm_ready` read 0 where 1 was expected,
 the pool's warm snapshot was missing at delete, and `claimed` read 1 with both

@@ -95,6 +95,13 @@ behavior belongs here, not in `daemon`.
   rule does. `attach_tap`'s three `ip`/`bridge` calls are each
   `fork`+`exec`, individually timed (~1.4ms each / ~4.3ms total) — not
   batched or moved to netlink, see `ROADMAP.md` Benchmarking.
+- **`network_safety.rs`** — the always-on rules: `SK-HARD-DENY` (link-local and
+  bridge-subnet drops, entered from `FORWARD`, and the first rule of every
+  per-sandbox egress chain) and `SK-INPUT`/`SK-INPUT6` (drop everything a sandbox
+  sends to the host except DNS and ping to the gateway, neighbour discovery and
+  replies). Rule text is pure and unit-tested; `apply(enabled, ..)` is idempotent
+  and also removes the rules when disabled. Called once at daemon start via
+  `NetworkManager::apply_safety_defaults`.
 - **`egress.rs`** — per-sandbox firewall: `EgressPolicy`
   (`AllowAll`/`DenyAll` + CIDRs), `apply()`/`remove()` managing one
   iptables chain per sandbox (`SK-EG-<tap_device>`) with a jump rule

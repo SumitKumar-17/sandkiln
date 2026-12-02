@@ -95,6 +95,9 @@
 # Host interface sandbox traffic NATs out of. Unset detects the default route.
 # uplink_iface = "eth0"
 
+# Always-on network rules installed before any per-sandbox policy: drop sandbox traffic to link-local addresses (169.254.0.0/16, the cloud metadata address) and to the bridge subnet, and drop everything a sandbox sends to the host itself except DNS and ping to the gateway and replies to connections the host opened. A per-sandbox `allow_cidrs` cannot reopen these. `false` removes them, for a host where sandboxes must reach a host service.
+# egress_safety_defaults = true
+
 # Name prefix of the pre-created tap devices.
 # tap_pool_prefix = "sktap"
 

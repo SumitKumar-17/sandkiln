@@ -29,6 +29,22 @@ Applying a policy used to mean one `iptables` subprocess spawn per rule: the cha
 
 A policy is tied to a sandbox's network *lease*, not to the VM process itself. `apply()` runs again on every resume or fork that reuses a snapshot's retained lease, not just on a fresh boot, and it's written to be idempotent (flushing and repopulating an already-existing chain rather than erroring) specifically so a resume can call it unconditionally without first checking whether the chain survived. It genuinely might have: iptables state lives in the kernel, independent of the daemon process, so a plain daemon restart never touches it. Only a real host reboot wipes it, at which point re-applying from scratch is exactly correct too.
 
+## The rules no policy can override
+
+Per-sandbox policy only decides where a sandbox may go *through* the host. Before the always-on rules existed, a sandbox could also reach the host itself: a service on the daemon host bound to `0.0.0.0` answered a sandbox's request (HTTP 200) through the gateway address and through the host's LAN address, and one bound to `::` answered over the bridge's IPv6 link-local address. Nothing in `INPUT` stopped it, and Firecracker's guide says its quick-start rules do not either.
+
+The daemon now installs these at startup, in front of any per-sandbox rule (`egress_safety_defaults`, on by default; `sandkiln_vmm::network_safety`):
+
+| Chain | Entered from | Does |
+|---|---|---|
+| `SK-HARD-DENY` | `FORWARD`, for traffic from the bridge, and as the first rule of every per-sandbox chain | Drops `169.254.0.0/16` (link-local, which includes the cloud metadata address on a cloud host) and the bridge subnet (guest to guest; port isolation already blocks it at L2). An `allow_cidrs` entry cannot reopen either, because the jump comes before the policy's own rules. |
+| `SK-INPUT` | `INPUT`, for traffic from the bridge (that is, addressed to the host) | Accepts replies to connections the host opened (the preview proxy dials into guests), DNS to the gateway and ping to the gateway, then drops everything else. |
+| `SK-INPUT6` | the IPv6 `INPUT` chain | Accepts replies, neighbour discovery and ping, then drops everything else. A host without `ip6tables` gets a warning at startup. |
+
+Firecracker answers its own metadata service (MMDS) inside the device model, so `169.254.169.254` inside the guest is unaffected; only the path out through the uplink is closed. The rest of the host's LAN stays reachable by default, as before: use `deny_cidrs` for that, per sandbox.
+
+Setting `egress_safety_defaults` to `false` removes the chains' contents and jumps at the next start, for a host where sandboxes must reach a host service. `scripts/integration-tests/35-egress-safety-defaults.sh` proves it from inside sandboxes, with and without a policy that allows the host's own address.
+
 ## See it in action
 
 Creating a sandbox with `deny_all` plus one explicitly allowed address, then proving the policy's actual effect from inside the guest, not just that the create call succeeded:

@@ -39,6 +39,27 @@ with no policy, blocked under `deny_all`, reachable again with a matching
 first-slice cut as pool `max_count`. Reference project:
 `examples/egress-policy`.
 
+## Done: always-on safety rules
+
+The default used to let a sandbox reach the host itself. Measured live on the
+dev box before the change, from a default sandbox, with a listener on the
+host bound to `0.0.0.0`: HTTP 200 through the gateway address (172.16.0.1) and
+through the host's LAN address, `INPUT` policy `ACCEPT` with no rule from the
+bridge; a host service on `::` was also reachable over the bridge's IPv6
+link-local address. A connect to 169.254.169.254 got a 401, which is
+Firecracker's own metadata service answering in the device model, so that
+address is not an uplink path; any other link-local address was forwarded to the uplink.
+
+Now `egress_safety_defaults` (default on) installs `SK-HARD-DENY`, `SK-INPUT`
+and `SK-INPUT6`: see [the egress internals page](../../docs-site/internals/egress-iptables.mdx).
+After the change the same listener times out from the guest through the
+gateway, LAN and IPv6 link-local addresses, with and without an `allow_cidrs`
+entry naming the host; a connect to 169.254.169.253 shows up as dropped packets
+in `SK-HARD-DENY`; MMDS still answers 401, the preview proxy still returns 200,
+DNS and ping to the gateway still work. Not done: RFC 1918 ranges are not
+denied by default (the dev box and tests reach a LAN), and outbound tcp 25 is
+not blocked. Both are candidates for an operator-configurable list.
+
 ## Hot-path fix
 
 The `iptables-restore --noflush` batching is explained on the

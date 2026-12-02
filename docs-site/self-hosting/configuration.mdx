@@ -55,6 +55,7 @@ The environment variable for a key is `SANDKILN_` plus the upper-cased key.
 | `SANDKILN_BRIDGE_NAME` | `sktapbr0` | Bridge the daemon creates and manages. |
 | `SANDKILN_BRIDGE_GATEWAY` | `172.16.0.1` | Bridge and gateway IP (a `/24` subnet). Match it when starting the DNS forwarder. |
 | `SANDKILN_UPLINK_IFACE` | auto-detected from the default route | Host interface sandboxes NAT out through. |
+| `SANDKILN_EGRESS_SAFETY_DEFAULTS` | `true` | Always-on rules in front of every per-sandbox policy: sandbox traffic to `169.254.0.0/16` and to the bridge subnet is dropped, and so is everything a sandbox sends to the host itself except DNS and ping to the gateway and replies to connections the host opened. `allow_cidrs` cannot reopen them. `false` removes them. See [egress internals](/internals/egress-iptables). |
 | `SANDKILN_TAP_POOL_PREFIX` | `sktap` | Must match what `create-tap-pool.sh` was run with. |
 | `SANDKILN_TAP_POOL_SIZE` | `32` | Must match what `create-tap-pool.sh` was run with; caps concurrent networked sandboxes. To raise it, re-run the script first ([Upgrades](/self-hosting/operations#upgrades-and-what-to-repeat)). |
 | `SANDKILN_AUTH_TOKEN` | unset (auth disabled) | Bearer token required on `/sandboxes*`, `/drives*`, `/images*` and `/snapshots*`. **Unset means the API is completely open.** Keep the config file `chmod 600`. See [Auth](/concepts/auth) and [Before exposing it beyond localhost](/getting-started/self-hosting#before-exposing-it-beyond-localhost). |

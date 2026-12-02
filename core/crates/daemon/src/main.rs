@@ -93,7 +93,10 @@ async fn async_main(loaded: config::Loaded) {
     let tap_pool = (0..config.tap_pool_size).map(|i| format!("{}{i}", config.tap_pool_prefix));
     let net_manager = NetworkManager::new(config.bridge_name.clone(), config.bridge_gateway, uplink.clone(), tap_pool);
     net_manager.ensure_ready().expect("set up sandbox network bridge (needs CAP_NET_ADMIN — see scripts/host-setup/grant-net-admin.sh)");
-    tracing::info!(bridge = %config.bridge_name, gateway = %config.bridge_gateway, %uplink, "sandbox network ready");
+    net_manager
+        .apply_safety_defaults(config.egress_safety_defaults)
+        .expect("install the always-on sandbox network safety rules (needs CAP_NET_ADMIN; set SANDKILN_EGRESS_SAFETY_DEFAULTS=false to skip them)");
+    tracing::info!(bridge = %config.bridge_name, gateway = %config.bridge_gateway, %uplink, egress_safety_defaults = config.egress_safety_defaults, "sandbox network ready");
 
     let drives = DriveStore::new(&config.drives_dir)
         .expect("create/verify the persistent drives directory (SANDKILN_DRIVES_DIR)");
