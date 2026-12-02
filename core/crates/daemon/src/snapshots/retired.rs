@@ -87,6 +87,8 @@ pub struct RetiredSnapshot {
     /// Carried over from `Snapshot::env`, restored onto the new sandbox
     /// unchanged.
     pub env: HashMap<String, String>,
+    /// Carried over from `Snapshot::firecracker_version`.
+    pub firecracker_version: Option<String>,
 }
 
 /// On-disk mirror of `RetiredSnapshot`, same "filesystem is the source of
@@ -116,6 +118,8 @@ struct RetiredSnapshotMeta {
     mounts: Vec<Mount>,
     #[serde(default)]
     env: HashMap<String, String>,
+    #[serde(default)]
+    firecracker_version: Option<String>,
 }
 
 impl RetiredSnapshot {
@@ -139,6 +143,7 @@ impl RetiredSnapshot {
             egress: self.egress.clone(),
             mounts: self.mounts.clone(),
             env: self.env.clone(),
+            firecracker_version: self.firecracker_version.clone(),
         };
         let json =
             serde_json::to_vec_pretty(&meta).map_err(|e| io::Error::other(format!("serializing retired-snapshot metadata: {e}")))?;
@@ -270,6 +275,7 @@ fn load_one(dir: &Path, id: &str) -> Option<RetiredSnapshot> {
         egress: meta.egress,
         mounts: meta.mounts,
         env: meta.env,
+        firecracker_version: meta.firecracker_version,
     })
 }
 
@@ -318,6 +324,7 @@ mod tests {
             parent_snapshot_id: Some("snap-parent-1".to_string()),
             egress: None,
             env: HashMap::from([("API_KEY".to_string(), "shh".to_string())]),
+            firecracker_version: Some("v1.18.0".to_string()),
             mounts: vec![Mount {
                 id: "mount-1".to_string(),
                 bucket: "my-bucket".to_string(),
@@ -351,6 +358,7 @@ mod tests {
         assert_eq!(loaded.name.as_deref(), Some("sample-checkpoint"));
         assert_eq!(loaded.parent_snapshot_id.as_deref(), Some("snap-parent-1"));
         assert_eq!(loaded.env.get("API_KEY"), Some(&"shh".to_string()));
+        assert_eq!(loaded.firecracker_version.as_deref(), Some("v1.18.0"));
         assert_eq!(
             loaded.mounts,
             vec![Mount {

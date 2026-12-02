@@ -101,6 +101,8 @@ pub(crate) async fn restore_snapshot_history_by_id(state: Arc<AppState>, id: Str
     let retired: RetiredSnapshot =
         state.retired_snapshots.lock().unwrap().get(&id).cloned().ok_or_else(|| AppError::NotFound(id.clone()))?;
 
+    state.check_snapshot_version(&id, retired.firecracker_version.as_deref())?;
+
     // A checkpoint's name is inert while it sits in history (destroying
     // its holder frees the name for reuse, on purpose), so restoring must
     // re-check it's still free now, under the same per-name lock every
@@ -153,6 +155,7 @@ pub(crate) async fn restore_snapshot_history_by_id(state: Arc<AppState>, id: Str
         retired.snapshot_path.clone(),
         retired.mem_file_path.clone(),
         Some(new_rootfs_path.clone()),
+        retired.firecracker_version.as_deref(),
     )
     .await;
     let (vm, tap) = match result {

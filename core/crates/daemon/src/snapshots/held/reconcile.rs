@@ -155,6 +155,7 @@ fn load_one(dir: &Path, id: &str, network: &NetworkManager) -> Option<Snapshot> 
         parent_snapshot_id: meta.parent_snapshot_id,
         mounts: meta.mounts,
         env: meta.env,
+        firecracker_version: meta.firecracker_version,
     })
 }
 
@@ -184,6 +185,7 @@ mod tests {
             archived_at_unix: None,
             egress: None,
             env: HashMap::new(),
+            firecracker_version: None,
             parent_snapshot_id: None,
             mounts: vec![],
         }
@@ -252,6 +254,7 @@ mod tests {
             archived_at: None,
             egress: None,
             env: HashMap::from([("API_KEY".to_string(), "shh".to_string())]),
+            firecracker_version: Some("v1.18.0".to_string()),
             parent_snapshot_id: Some("snap-parent-1".to_string()),
             mounts: vec![Mount {
                 id: "mount-1".to_string(),
@@ -285,6 +288,7 @@ mod tests {
         assert_eq!(loaded.name.as_deref(), Some("round-trip-name"));
         assert_eq!(loaded.archived_at, None);
         assert_eq!(loaded.env.get("API_KEY"), Some(&"shh".to_string()));
+        assert_eq!(loaded.firecracker_version.as_deref(), Some("v1.18.0"));
         assert_eq!(loaded.parent_snapshot_id.as_deref(), Some("snap-parent-1"));
         assert_eq!(
             loaded.mounts,
@@ -333,6 +337,8 @@ mod tests {
         let network = test_network(["tapA".to_string()]);
         let loaded = load_one(&dir, "snap-no-name", &network).expect("must reconcile despite the missing name key");
         assert_eq!(loaded.name, None);
+        // Metadata from before the Firecracker version was recorded reads as unknown, not as a failure.
+        assert_eq!(loaded.firecracker_version, None);
     }
 
     #[test]

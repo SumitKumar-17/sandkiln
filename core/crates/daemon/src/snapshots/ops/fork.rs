@@ -27,12 +27,18 @@ use uuid::Uuid;
 pub(crate) async fn fork_snapshot_by_id(state: Arc<AppState>, snapshot_id: String) -> Result<String, AppError> {
     let new_id = Uuid::new_v4().to_string();
 
-    let (snapshot_path, mem_file_path, source_rootfs_path) = {
+    let (snapshot_path, mem_file_path, source_rootfs_path, recorded_version) = {
         let mut snapshots = state.snapshots.lock().unwrap();
         let snapshot = snapshots.get_mut(&snapshot_id).ok_or_else(|| AppError::NotFound(snapshot_id.clone()))?;
         check_no_live_fork(snapshot.forked_into.as_deref(), &snapshot_id, "forking")?;
+        state.check_snapshot_version(&snapshot_id, snapshot.firecracker_version.as_deref())?;
         snapshot.forked_into = Some(new_id.clone());
-        (snapshot.snapshot_path.clone(), snapshot.mem_file_path.clone(), snapshot.rootfs_path.clone())
+        (
+            snapshot.snapshot_path.clone(),
+            snapshot.mem_file_path.clone(),
+            snapshot.rootfs_path.clone(),
+            snapshot.firecracker_version.clone(),
+        )
     };
 
     // The fork gets its own disk, cloned BEFORE it resumes and handed to it as
@@ -60,7 +66,7 @@ pub(crate) async fn fork_snapshot_by_id(state: Arc<AppState>, snapshot_id: Strin
     }
     let mut rootfs_guard = crate::storage::OwnedFile::new(new_rootfs_path.clone());
 
-    let (vm, tap) = match resume_vm(&state, snapshot_path, mem_file_path, Some(new_rootfs_path.clone())).await {
+    let (vm, tap) = match resume_vm(&state, snapshot_path, mem_file_path, Some(new_rootfs_path.clone()), recorded_version.as_deref()).await {
         Ok(resumed) => resumed,
         Err(e) => {
             release_fork(&state);

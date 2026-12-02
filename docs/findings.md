@@ -361,6 +361,22 @@ the gone sandbox answer 404. `/metrics` gains `sandbox_vm_exits_total`.
 Integration topic `33-vm-exit-cleanup` (passed 3 of 3, and the full suite
 442 of 442) makes a real guest shut itself down and checks all of it.
 
+### 34. Firecracker 1.16.1 was inside a high-severity advisory range, and its snapshots do not load under 1.18.0. FIXED
+CVE-2026-122192 (guest read or write of VMM memory after a file-backed snapshot
+restore with a balloon or virtio-mem device, under host memory pressure) covers
+0.23.0 to 1.16.1; the vmm configures neither device, so the precondition was
+absent, but the pinned release was still behind. The pin is now v1.18.0 and
+`install-firecracker.sh` verifies the tarball against a pinned SHA-256 (and
+refuses a version with no digest). The changelog lists no snapshot format
+change between 1.16.1 and 1.18.0, but a snapshot written by 1.16.1 fails to
+load under 1.18.0 with `bitcode error`, found by resuming one on the upgraded
+daemon. Each snapshot now records `firecracker_version` in `meta.json`, and
+resume, fork and history restore refuse a `major.minor` mismatch with a `409`
+naming both versions; a snapshot with no recorded version is attempted and a
+failed load carries a hint. The full suite passed 458 of 458 on 1.18.0,
+`restart-test.sh` gained the mismatch case, and `examples-smoke` passed 12 with
+one skipped (needs S3).
+
 ### 27. Pool claim bookkeeping under full-suite load. FIXED (test isolation)
 Intermittent `18-pool` failures: `warm_ready` read 0 where 1 was expected,
 the pool's warm snapshot was missing at delete, and `claimed` read 1 with both

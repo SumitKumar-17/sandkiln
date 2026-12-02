@@ -80,6 +80,8 @@ The regression test is `scripts/integration-tests/26-snapshot-disk-isolation.sh`
 **Why only one live fork.** Firecracker has no mechanism to give two live descendants of one snapshot independent network identities. Rather than risk a silent IP/MAC collision, `Snapshot::forked_into` locks a snapshot to at most one live fork at a time — a second attempt gets a real `409`, not corruption.
 </Note>
 
+**Snapshots are tied to the Firecracker release that wrote them.** Each snapshot's `meta.json` records the Firecracker version (`firecracker_version`), and resume, fork and history restore refuse with `409` when its `major.minor` differs from the running binary's, naming both versions. This is not hypothetical: a snapshot written by v1.16.1 does not load under v1.18.0 (Firecracker answers `bitcode error`), even though the release notes list no snapshot format change. A snapshot taken before the version was recorded is attempted anyway, and a failed load carries a hint to restore it with the binary that wrote it. After a minor upgrade, finish or discard the old snapshots first, or keep the old binary until they are gone.
+
 ## See it in action
 
 Fork the same snapshot twice in a row. This is the daemon's own concurrency lock, captured live:

@@ -44,6 +44,28 @@ kill -0 "$pid" 2>/dev/null && bad "daemon still running 60s after SIGTERM" || ok
 alive=0; for c in $children; do kill -0 "$c" 2>/dev/null && alive=$((alive + 1)); done
 [ "$alive" -eq 0 ] && ok "every Firecracker child exited with the daemon" || bad "$alive Firecracker child(ren) outlived the daemon"
 
+# A snapshot that records a Firecracker release other than the running one must
+# be refused on restore with a clear 409. Rewriting the recorded version on disk
+# while the daemon is down stands in for "taken by an older release".
+source "$SCRIPT_DIR/lib/daemon-config.sh"
+load_daemon_config "$SCRIPT_DIR/../core/target/release/sandkilnd" "$(find_config_file)"
+STATE_DIR="$(cfg state_dir "$HOME/sandkiln-tools/state")"
+STATE_DIR="${STATE_DIR/#\~/$HOME}"
+meta="$(grep -l "\"name\": \"$run-2\"" "$STATE_DIR"/snapshots/*/meta.json 2>/dev/null | head -1)"
+if [ -n "$meta" ]; then
+  recorded="$(json 'd.get("firecracker_version") or ""' < "$meta")"
+  [ -n "$recorded" ] && ok "the snapshot recorded its Firecracker version ($recorded)" || bad "snapshot meta.json has no firecracker_version"
+  python3 - "$meta" <<'PY'
+import json, sys
+p = sys.argv[1]
+m = json.load(open(p))
+m["firecracker_version"] = "v0.1.0"
+json.dump(m, open(p, "w"), indent=2)
+PY
+else
+  bad "could not find the meta.json of $run-2 to rewrite its recorded version"
+fi
+
 "$CTL" start --no-build >/dev/null 2>&1 || { bad "daemon failed to restart"; exit 1; }
 names="$(api "$BASE/snapshots" | json '" ".join(sorted(s.get("name") or "" for s in d["snapshots"]))')"
 for i in 1 2 3; do
@@ -54,6 +76,17 @@ sid="$(api "$BASE/snapshots" | json "next((s['id'] for s in d['snapshots'] if s.
 rid="$(api -X POST "$BASE/snapshots/$sid/resume" | json 'd.get("id","")')"
 out="$(api -m 20 -X POST "$BASE/sandboxes/$rid/exec" -H 'content-type: application/json' -d '{"command":"echo","args":["alive"]}')"
 case "$out" in *alive*) ok "a snapshot taken at shutdown resumes and runs commands" ;; *) bad "resumed sandbox did not respond: $out" ;; esac
+
+sid2="$(api "$BASE/snapshots" | json "next((s['id'] for s in d['snapshots'] if s.get('name')=='$run-2'), '')")"
+code="$(api -o /tmp/restart-test-$$.json -w '%{http_code}' -X POST "$BASE/snapshots/$sid2/resume")"
+msg="$(cat /tmp/restart-test-$$.json 2>/dev/null)"; rm -f /tmp/restart-test-$$.json
+if [ "$code" = 409 ] && case "$msg" in *v0.1.0*) true ;; *) false ;; esac; then
+  ok "resuming a snapshot from another Firecracker release is refused with 409 naming both versions"
+else
+  bad "expected 409 naming v0.1.0, got $code: $msg"
+fi
+still="$(api "$BASE/snapshots" | json "1 if any(s['id']=='$sid2' for s in d['snapshots']) else 0")"
+[ "$still" = 1 ] && ok "the refused snapshot is left in place" || bad "the refused snapshot disappeared"
 
 [ -n "$rid" ] && api -X DELETE "$BASE/sandboxes/$rid?keep=false" -o /dev/null
 for i in 1 2 3; do

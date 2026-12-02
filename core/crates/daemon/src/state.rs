@@ -106,6 +106,9 @@ pub struct AppState {
     /// a pool was created. `notify_one` keeps a permit, so a wake that lands
     /// while it is busy is not lost.
     pub replenish_wake: tokio::sync::Notify,
+    /// Release of the Firecracker binary in use, read once at startup; `None`
+    /// when it could not be queried. See `check_snapshot_version`.
+    pub firecracker_version: Option<String>,
 }
 
 
@@ -122,6 +125,13 @@ impl AppState {
         retired_snapshots: HashMap<String, RetiredSnapshot>,
         history: HistoryStore,
     ) -> Self {
+        let firecracker_version = match sandkiln_vmm::version::query(&config.firecracker_bin) {
+            Ok(version) => Some(version),
+            Err(e) => {
+                tracing::warn!(error = %e, "could not read the Firecracker version; snapshot version checks are off");
+                None
+            }
+        };
         let jailer_ids = config.jailer.as_ref().map(|j| JailerIdPool::new(j.uid_gid_range.clone()));
         Self {
             config,
@@ -141,7 +151,15 @@ impl AppState {
             pools: Mutex::new(HashMap::new()),
             tunnels: Mutex::new(HashMap::new()),
             replenish_wake: tokio::sync::Notify::new(),
+            firecracker_version,
         }
+    }
+
+    /// Refuses (409) a restore of a snapshot written by an incompatible
+    /// Firecracker release, before anything is consumed or allocated.
+    pub fn check_snapshot_version(&self, snapshot_id: &str, recorded: Option<&str>) -> Result<(), crate::http::error::AppError> {
+        sandkiln_vmm::version::check_restore(recorded, self.firecracker_version.as_deref())
+            .map_err(|msg| crate::http::error::AppError::Conflict(format!("snapshot {snapshot_id}: {msg}")))
     }
 
     /// Copies a sandbox's guest-agent endpoint out of the map so the caller can

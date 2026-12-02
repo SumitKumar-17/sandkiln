@@ -83,6 +83,7 @@ fn retire_snapshot_files(snapshot: &Snapshot, old_snapshot_dir: Option<&std::pat
         egress: snapshot.egress.clone(),
         env: snapshot.env.clone(),
         mounts: snapshot.mounts.clone(),
+        firecracker_version: snapshot.firecracker_version.clone(),
     };
     if let Err(e) = retired.persist(&dest_dir) {
         // Best-effort: state.snap/mem.bin are already safely in place —
@@ -128,6 +129,7 @@ pub(crate) async fn resume_snapshot_by_id(
         let mut snapshots = state.snapshots.lock().unwrap();
         let existing = snapshots.get(&snapshot_id).ok_or_else(|| AppError::NotFound(snapshot_id.clone()))?;
         check_no_live_fork(existing.forked_into.as_deref(), &snapshot_id, "resuming")?;
+        state.check_snapshot_version(&snapshot_id, existing.firecracker_version.as_deref())?;
         snapshots.remove(&snapshot_id).expect("just checked it exists")
     };
 
@@ -166,7 +168,14 @@ pub(crate) async fn resume_snapshot_by_id(
         }
     }
 
-    let result = resume_vm(&state, snapshot.snapshot_path.clone(), snapshot.mem_file_path.clone(), private_rootfs.clone()).await;
+    let result = resume_vm(
+        &state,
+        snapshot.snapshot_path.clone(),
+        snapshot.mem_file_path.clone(),
+        private_rootfs.clone(),
+        snapshot.firecracker_version.as_deref(),
+    )
+    .await;
 
     let (vm, tap) = match result {
         Ok(resumed) => resumed,
@@ -299,8 +308,10 @@ pub(crate) async fn resume_vm(
     snapshot_path: PathBuf,
     mem_file_path: PathBuf,
     rootfs_override: Option<PathBuf>,
+    recorded_version: Option<&str>,
 ) -> std::io::Result<(Vm, TapLease)> {
     let state = state.clone();
+    let unrecorded = recorded_version.is_none();
     spawn_blocking_in_current_span("resume task panicked", move || {
         let tap = state.network.lease_tap()?;
         let vm = match Vm::resume(&ResumeConfig {
@@ -313,6 +324,12 @@ pub(crate) async fn resume_vm(
             Ok(vm) => vm,
             Err(e) => {
                 state.network.release_tap(tap);
+                let e = if unrecorded {
+                    let hint = sandkiln_vmm::version::unrecorded_load_hint(state.firecracker_version.as_deref());
+                    std::io::Error::new(e.kind(), format!("{e}; {hint}"))
+                } else {
+                    e
+                };
                 return Err(e);
             }
         };

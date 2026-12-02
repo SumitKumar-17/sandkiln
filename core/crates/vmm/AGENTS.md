@@ -55,6 +55,10 @@ behavior belongs here, not in `daemon`.
   `VmConfig::track_dirty_pages` snapshots as a Firecracker `Diff` (only the pages
   dirtied since boot, a sparse file); a resumed VM never does, because its memory
   came from a file (`Vm::dirty_tracked`). See `docs/design-notes/snapshot-take-cost.md`.
+- **`version.rs`** — `query` (`firecracker --version`), `parse`, `check_restore`
+  (a snapshot loads only under the same `major.minor` as the release that wrote
+  it; unknown versions pass) and `unrecorded_load_hint`. The daemon records the
+  version in each snapshot's `meta.json` and checks it before every restore.
 - **`rootfs.rs`** — per-sandbox rootfs clone via native `FICLONE` reflink,
   falling back to a full copy, reporting which happened
   (`rootfs_clone_total{method}` on `/metrics`).
