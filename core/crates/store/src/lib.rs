@@ -56,6 +56,9 @@ pub enum EndReason {
     /// itself down or crashed) while the daemon was running; the daemon
     /// noticed and tore the sandbox down.
     VmExited,
+    /// The sandbox outlived its maximum lifetime (`max_sandbox_lifetime_secs` or
+    /// the create request's `max_lifetime_secs`) and the lifetime reaper destroyed it.
+    LifetimeExceeded,
 }
 
 impl EndReason {
@@ -65,6 +68,7 @@ impl EndReason {
             EndReason::Snapshotted => "snapshotted",
             EndReason::OrphanedByRestart => "orphaned_by_restart",
             EndReason::VmExited => "vm_exited",
+            EndReason::LifetimeExceeded => "lifetime_exceeded",
         }
     }
 }
@@ -296,6 +300,14 @@ mod tests {
     fn get_on_a_nonexistent_id_returns_none_not_an_error() {
         let store = HistoryStore::open_in_memory().unwrap();
         assert!(store.get("does-not-exist").unwrap().is_none());
+    }
+
+    #[test]
+    fn lifetime_exceeded_is_recorded_as_its_own_reason() {
+        let store = HistoryStore::open_in_memory().unwrap();
+        store.record_created("old", None, &HashMap::new(), None, SystemTime::now()).unwrap();
+        store.record_ended("old", SystemTime::now(), EndReason::LifetimeExceeded, None).unwrap();
+        assert_eq!(store.get("old").unwrap().unwrap().end_reason.as_deref(), Some("lifetime_exceeded"));
     }
 
     #[test]

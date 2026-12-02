@@ -115,6 +115,12 @@
 # Move an unresumed snapshot's state and memory files to `archive_dir` after this many seconds. Unset or 0 disables.
 # archive_timeout_secs = 3600
 
+# Most sandboxes that may be running at once, counting creates, resumes, forks and checkpoint restores. A request that would exceed it is refused with `429` and counted in `sandbox_limit_rejections_total`. Unset or 0 means no limit beyond the tap pool. Pool replenishment boots are not counted.
+# max_sandboxes = 16
+
+# Longest a sandbox may run, in seconds, measured from when it started running (a resumed sandbox starts again). At the limit it is destroyed, not snapshotted, and its history row ends as `lifetime_exceeded`. A create request may ask for a shorter `max_lifetime_secs`, never a longer one. Unset or 0 means no limit.
+# max_sandbox_lifetime_secs = 3600
+
 # ---- jailer ----
 
 # Boot sandboxes under the Firecracker jailer (chroot, cgroups, dedicated uid/gid). `true` or `1` enables.

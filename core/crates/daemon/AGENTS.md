@@ -177,6 +177,12 @@ validation and response shaping; the lifecycle logic lives in `lifecycle/` and
 - **`http/routes/pool.rs`** — pool *configuration* only (`max_count`, rejects
   explicit `0` — omit for unbounded). `DELETE` wakes queued waiters first
   so they fail clearly instead of timing out on a pool that's gone.
+- **`state/admission.rs`** — `AppState::admit()` enforces `max_sandboxes` (`429`):
+  an `AdmissionGuard` held for a whole create/resume/fork/restore, checked under
+  the `sandboxes` lock and counting requests still starting. Not in
+  `claim_from_pool` (already inside a create); pool replenishment is exempt.
+  **`lifecycle/lifetime_reaper.rs`** destroys sandboxes past
+  `Sandbox::lifetime_deadline` (`lifetime_exceeded`, no snapshot).
 - **`lifecycle/idle_reaper.rs`**, **`vm_watcher.rs`** — unconditional background tasks (the watcher tears down a sandbox whose VM exited on its own, history `vm_exited`); see
   `docs-site/internals/pre-warmed-pools.mdx`. Runs auto-suspend, then
   destroy, then an independent archive pass each tick.
@@ -275,26 +281,20 @@ validation and response shaping; the lifecycle logic lives in `lifecycle/` and
 
 ## Building and verifying
 
-`cargo build -p sandkiln-daemon` catches compile errors only — every
-route needs live verification against a real running daemon (the
-DELETE-status-code bug compiled and clippy-passed cleanly but was still
-wrong).
+`cargo build -p sandkiln-daemon` catches compile errors only: every route
+needs live verification against a real daemon (the DELETE-status-code bug
+compiled and passed clippy but was wrong).
 
 ## Non-obvious things
 
 - New route handlers touching the sandbox map or `vmm` get their own
-  its own `http/routes/*.rs` file — a shared file is a guaranteed merge-conflict point for
-  parallel agents.
-- The sandbox map lock is `std::sync::Mutex`, held across blocking calls
-  inside `spawn_blocking` — never `.await` while holding it.
-- VM-touching routes do real, possibly slow I/O — run them in
-  `spawn_blocking`, don't block the async runtime directly.
+  `http/routes/*.rs` file: a shared file is a merge-conflict point for parallel agents.
+- The sandbox map lock is `std::sync::Mutex`: never `.await` while holding it.
+  VM-touching routes do slow I/O, so run them in `spawn_blocking`.
 - `/preview` isn't behind the normal bearer middleware — it accepts
   `?token=` because a browser tab/`<iframe>` can't set a header. Still
   gated behind `SANDKILN_AUTH_TOKEN` when one's configured. Accepted
   tradeoff: a handed-out preview link is a bearer credential in URL form.
-- WebSocket proxying (dev-server HMR) is out of scope for `/preview` —
-  an `Upgrade` request just gets its headers stripped like any other
-  hop-by-hop header, won't upgrade correctly. Real support needs the
-  daemon to hijack both connections and pump bytes — a distinct,
-  deliberate follow-up.
+- WebSocket proxying (dev-server HMR) is out of scope for `/preview`: an
+  `Upgrade` request just has its headers stripped. Real support needs the daemon
+  to hijack both connections and pump bytes, a deliberate follow-up.

@@ -112,6 +112,8 @@ async fn replenish_one(state: &Arc<AppState>, config: PoolConfig) -> bool {
         // instead, see `lifecycle::pool_claim::claim_from_pool`.
         egress: None,
         env: HashMap::new(),
+        // A warm instance is transient (booted, then snapshotted), so it has no lifetime of its own.
+        max_lifetime_secs: None,
     };
     let sandbox_id = match create_warm_instance(state, request).await {
         Ok(id) => id,

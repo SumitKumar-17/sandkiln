@@ -46,6 +46,9 @@ implements logic the daemon doesn't already have; new behavior goes in
   `SandkilnExecTimeoutError`, its 504 subclass for a command the guest killed at
   `runCommand`'s `timeoutSeconds` (`stdout`, `stderr`, `timeoutSeconds`);
   `asExecTimeout` is the pure conversion.
+  `SandkilnSandboxLimitError` is the 429 subclass for the daemon's `max_sandboxes`
+  refusal (`apiErrorFor` picks it only for the daemon's own message, so a proxy's
+  rate-limit 429 stays plain).
 - **`http.ts`** — the one `fetch` call site. Non-2xx throws
   `SandkilnApiError`; empty body (incl. 204) resolves `undefined`.
 - **`config.ts`** — env fallback (`SANDKILN_DAEMON_URL`/

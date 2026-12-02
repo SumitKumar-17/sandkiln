@@ -178,6 +178,7 @@ pub async fn resume_snapshot(
     Query(params): Query<HashMap<String, String>>,
 ) -> Result<Json<ResumeSnapshotResponse>, AppError> {
     let retain_history = parse_retain_history(&params).map_err(AppError::BadRequest)?;
+    let _admission = state.admit()?;
     let id = resume_snapshot_by_id(state, snapshot_id, retain_history).await?;
     Ok(Json(ResumeSnapshotResponse { id }))
 }
@@ -196,6 +197,7 @@ pub async fn fork_snapshot(
     State(state): State<Arc<AppState>>,
     Path(snapshot_id): Path<String>,
 ) -> Result<Json<ForkSnapshotResponse>, AppError> {
+    let _admission = state.admit()?;
     let id = fork_snapshot_by_id(state, snapshot_id).await?;
     Ok(Json(ForkSnapshotResponse { id }))
 }

@@ -10,7 +10,9 @@
 
 use crate::http::error::AppError;
 use crate::http::routes::sandbox::CreateSandboxRequest;
-use crate::lifecycle::create_options::{resolve_egress_policy, resolve_rate_limit, resolve_resource_override, first_duplicate};
+use crate::lifecycle::create_options::{
+    first_duplicate, resolve_egress_policy, resolve_max_lifetime, resolve_rate_limit, resolve_resource_override,
+};
 use crate::lifecycle::pool_claim::{claim_from_pool, resolve_pool_claim, MAX_POOL_CLAIM_ATTEMPTS, PoolClaim, PoolClaimGuard};
 use crate::metrics::{CreatePhase, PoolClaimOutcome};
 use crate::sandbox::Sandbox;
@@ -44,7 +46,7 @@ impl Drop for PendingImageBootGuard {
 /// `routes::sandbox_name::get_or_create_sandbox`'s create-fresh path.
 /// Doesn't check name uniqueness — both callers already did, under the
 /// same `lock_name` guard still held here.
-pub(crate) async fn create_sandbox_core(state: &Arc<AppState>, request: CreateSandboxRequest) -> Result<String, AppError> {
+pub(crate) async fn create_sandbox_core(state: &Arc<AppState>, mut request: CreateSandboxRequest) -> Result<String, AppError> {
     if let Some(dup) = first_duplicate(request.drives.iter().map(|d| d.id.as_str())) {
         return Err(AppError::BadRequest(format!("drive listed more than once: {dup}")));
     }
@@ -73,6 +75,15 @@ pub(crate) async fn create_sandbox_core(state: &Arc<AppState>, request: CreateSa
             .map_err(AppError::BadRequest)?;
     let rate_limit = resolve_rate_limit(&request.rate_limit).map_err(AppError::BadRequest)?;
     let egress = resolve_egress_policy(&request.egress).map_err(AppError::BadRequest)?;
+    // From here on the request carries the lifetime it will actually run with
+    // (its own, else the configured default), for the cold path and the pool
+    // claim alike.
+    let lifetime = resolve_max_lifetime(request.max_lifetime_secs, state.config.max_sandbox_lifetime).map_err(AppError::BadRequest)?;
+    request.max_lifetime_secs = lifetime.map(|d| d.as_secs());
+    // Held until this function returns, so the slot stays counted while the
+    // sandbox is being booted or claimed. A malformed request was already
+    // refused above and never takes one.
+    let _admission = state.admit()?;
 
     // `drives`/`rate_limit` are baked into a VM at boot time; a warm
     // snapshot was booted with neither, so either present here means
@@ -146,6 +157,7 @@ async fn create_sandbox_cold(
     egress: Option<sandkiln_vmm::egress::EgressPolicy>,
 ) -> Result<String, AppError> {
     let create_started = Instant::now();
+    let request_lifetime = request.max_lifetime_secs.map(Duration::from_secs);
     let pool_guard = PoolClaimGuard::new(state.clone(), pool_id.clone());
 
     // Reserved before the (slow) boot starts, closing the window where a
@@ -354,6 +366,7 @@ async fn create_sandbox_cold(
         parent_snapshot_id: None,
         mounts: Vec::new(),
         log_sessions: Default::default(),
+        lifetime_deadline: crate::sandbox::lifetime_deadline(request_lifetime),
     };
     state.sandboxes.lock().unwrap().insert(id.clone(), sandbox);
     state.metrics.record_sandbox_created();

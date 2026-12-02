@@ -14,6 +14,8 @@ pub struct Metrics {
     rootfs_clones_reflink: AtomicU64,
     rootfs_clones_copy: AtomicU64,
     vm_exits: AtomicU64,
+    limit_rejections: AtomicU64,
+    lifetime_expirations: AtomicU64,
     /// Indexed by `PoolClaimOutcome as usize`.
     pool_claims: [AtomicU64; 3],
     boot_duration_ms: Histogram,
@@ -152,6 +154,8 @@ impl Metrics {
             rootfs_clones_reflink: AtomicU64::new(0),
             rootfs_clones_copy: AtomicU64::new(0),
             vm_exits: AtomicU64::new(0),
+            limit_rejections: AtomicU64::new(0),
+            lifetime_expirations: AtomicU64::new(0),
             pool_claims: [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
             // Spawn to InstanceStart measures ~13ms (criterion 12.6-14.0ms,
             // docs/benchmarks.md) — bucketed around that so a regression
@@ -206,6 +210,14 @@ impl Metrics {
         self.vm_exits.fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn record_limit_rejection(&self) {
+        self.limit_rejections.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_lifetime_expiration(&self) {
+        self.lifetime_expirations.fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn record_pool_claim(&self, outcome: PoolClaimOutcome) {
         self.pool_claims[outcome as usize].fetch_add(1, Ordering::Relaxed);
     }
@@ -250,6 +262,14 @@ impl Metrics {
         out.push_str("# HELP sandbox_vm_exits_total Sandboxes whose VM exited on its own (the guest shut down or crashed) and were cleaned up.\n");
         out.push_str("# TYPE sandbox_vm_exits_total counter\n");
         out.push_str(&format!("sandbox_vm_exits_total {}\n", self.vm_exits.load(Ordering::Relaxed)));
+
+        out.push_str("# HELP sandbox_limit_rejections_total Requests refused with 429 because max_sandboxes running sandboxes already exist.\n");
+        out.push_str("# TYPE sandbox_limit_rejections_total counter\n");
+        out.push_str(&format!("sandbox_limit_rejections_total {}\n", self.limit_rejections.load(Ordering::Relaxed)));
+
+        out.push_str("# HELP sandbox_lifetime_expirations_total Sandboxes destroyed for running longer than their maximum lifetime.\n");
+        out.push_str("# TYPE sandbox_lifetime_expirations_total counter\n");
+        out.push_str(&format!("sandbox_lifetime_expirations_total {}\n", self.lifetime_expirations.load(Ordering::Relaxed)));
 
         out.push_str("# HELP pool_claims_total Creates that matched a pool, by outcome: warm (resumed a warm instance), warm_failed (a warm instance failed its health check), cold_slot (nothing warm yet, cold-created).\n");
         out.push_str("# TYPE pool_claims_total counter\n");
@@ -396,6 +416,12 @@ mod tests {
              # HELP sandbox_vm_exits_total Sandboxes whose VM exited on its own (the guest shut down or crashed) and were cleaned up.\n\
              # TYPE sandbox_vm_exits_total counter\n\
              sandbox_vm_exits_total 0\n\
+             # HELP sandbox_limit_rejections_total Requests refused with 429 because max_sandboxes running sandboxes already exist.\n\
+             # TYPE sandbox_limit_rejections_total counter\n\
+             sandbox_limit_rejections_total 0\n\
+             # HELP sandbox_lifetime_expirations_total Sandboxes destroyed for running longer than their maximum lifetime.\n\
+             # TYPE sandbox_lifetime_expirations_total counter\n\
+             sandbox_lifetime_expirations_total 0\n\
              # HELP pool_claims_total Creates that matched a pool, by outcome: warm (resumed a warm instance), warm_failed (a warm instance failed its health check), cold_slot (nothing warm yet, cold-created).\n\
              # TYPE pool_claims_total counter\n\
              pool_claims_total{result=\"warm\"} 0\n\
@@ -501,11 +527,16 @@ mod tests {
         let metrics = Metrics::new();
         metrics.record_sandbox_created();
         metrics.record_sandbox_created();
+        metrics.record_limit_rejection();
+        metrics.record_lifetime_expiration();
+        metrics.record_lifetime_expiration();
         metrics.record_boot_duration_ms(32.5);
         metrics.record_exec_latency_ms(0.3);
 
         let text = metrics.render(2);
         assert!(text.contains("sandboxes_created_total 2\n"));
+        assert!(text.contains("sandbox_limit_rejections_total 1\n"));
+        assert!(text.contains("sandbox_lifetime_expirations_total 2\n"));
         assert!(text.contains("sandboxes_active 2\n"));
         // 32.5 falls into the (25, 50] bucket and everything above it.
         assert!(text.contains("boot_duration_ms_bucket{le=\"25\"} 0\n"));

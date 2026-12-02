@@ -5,7 +5,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from .errors import SandkilnApiError
+from .errors import SandkilnApiError, api_error_for
 
 
 def request(
@@ -29,7 +29,7 @@ def request(
             return _parse_body(response)
     except urllib.error.HTTPError as error:
         message, parsed = _read_error(error)
-        raise SandkilnApiError(error.code, message, parsed) from None
+        raise api_error_for(error.code, message, parsed) from None
     except urllib.error.URLError as error:
         raise SandkilnApiError(0, f"could not reach {base_url}: {error.reason}") from None
 

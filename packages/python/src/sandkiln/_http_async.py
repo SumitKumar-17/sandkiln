@@ -25,7 +25,7 @@ import ssl as ssl_module
 from typing import Any
 from urllib.parse import urlsplit
 
-from .errors import SandkilnApiError
+from .errors import SandkilnApiError, api_error_for
 
 
 async def request(
@@ -78,7 +78,7 @@ async def request(
 
     if status >= 400:
         message, parsed = _read_error(raw_body, status)
-        raise SandkilnApiError(status, message, parsed)
+        raise api_error_for(status, message, parsed)
     if not raw_body:
         return None
     return json.loads(raw_body)

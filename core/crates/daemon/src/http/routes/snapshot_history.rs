@@ -84,6 +84,7 @@ pub async fn restore_snapshot_history(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Result<Json<RestoreSnapshotHistoryResponse>, AppError> {
+    let _admission = state.admit()?;
     let new_id = restore_snapshot_history_by_id(state, id).await?;
     Ok(Json(RestoreSnapshotHistoryResponse { id: new_id }))
 }
@@ -197,6 +198,7 @@ pub(crate) async fn restore_snapshot_history_by_id(state: Arc<AppState>, id: Str
         // `crate::http::routes::mounts`'s module doc comment.
         mounts: retired.mounts.clone(),
         log_sessions: Default::default(),
+        lifetime_deadline: crate::sandbox::lifetime_deadline(state.config.max_sandbox_lifetime),
     };
     state.sandboxes.lock().unwrap().insert(new_id.clone(), sandbox);
 

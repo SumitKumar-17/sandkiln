@@ -33,6 +33,13 @@ pub struct Counts {
     pub pool_warm_ready: usize,
 }
 
+/// The operator limits in force; `None` = unlimited.
+#[derive(Serialize)]
+pub struct Limits {
+    pub max_sandboxes: Option<usize>,
+    pub max_sandbox_lifetime_secs: Option<u64>,
+}
+
 /// Tap devices: needed only while a guest runs, so `in_use` is the number of
 /// running networked sandboxes (forks included) — held snapshots are not in it.
 #[derive(Serialize)]
@@ -73,6 +80,7 @@ pub struct Status {
     pub auth_enabled: bool,
     pub jailer_enabled: bool,
     pub counts: Counts,
+    pub limits: Limits,
     pub tap_pool: TapPool,
     pub ip_pool: IpPool,
     pub sandboxes_created_total: u64,
@@ -185,6 +193,10 @@ pub async fn status(State(state): State<Arc<AppState>>) -> Json<Status> {
         auth_enabled,
         jailer_enabled: state.config.jailer.is_some(),
         counts,
+        limits: Limits {
+            max_sandboxes: state.config.max_sandboxes,
+            max_sandbox_lifetime_secs: state.config.max_sandbox_lifetime.map(|d| d.as_secs()),
+        },
         tap_pool,
         ip_pool,
         sandboxes_created_total: state.metrics.sandboxes_created(),

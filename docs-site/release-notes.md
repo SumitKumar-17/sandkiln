@@ -15,6 +15,22 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Sandbox limits — 2026-12-02
+
+A daemon had no ceiling on how many sandboxes ran or for how long (the tap pool was the only bound).
+
+### Added
+- `max_sandboxes` (`SANDKILN_MAX_SANDBOXES`, unset = no limit): a create, resume, fork or checkpoint restore past it is refused with `429` (`sandbox limit reached: ...`). The check counts requests still starting, so concurrent creates cannot overshoot (five racing for one slot: one admitted, four refused). `sandbox_limit_rejections_total` on `/metrics`.
+- `max_sandbox_lifetime_secs` (`SANDKILN_MAX_SANDBOX_LIFETIME_SECS`, unset = no limit) and a per-sandbox `max_lifetime_secs` on `POST /sandboxes` and `get-or-create` (never longer than the configured value, `400` for `0`). A background reaper destroys a sandbox that has run that long (nothing is snapshotted); its history row ends as `lifetime_exceeded`. `sandbox_lifetime_expirations_total` on `/metrics`.
+- `GET /status` reports `limits`.
+- JS/TS SDK: `maxLifetimeSecs` on `create`/`getOrCreate`, `SandkilnSandboxLimitError` (429), `limits` in `getStatus`. Python SDK (sync and async): `max_lifetime_secs`, `SandkilnSandboxLimitError`, `max_sandboxes`/`max_sandbox_lifetime_secs` on the status. CLI: `kiln sandbox create|get-or-create --max-lifetime <seconds>`, a `limits` line in `kiln status`.
+- Integration topic `36-sandbox-lifetime` and `scripts/limits-test.sh` (`dev.sh limits-test`), which restarts the daemon with the limits set.
+- `AppError::TooManyRequests`, `state/admission.rs`, `lifecycle/lifetime_reaper.rs`.
+
+### Notes
+- A lifetime counts from when the VM starts running, so a resumed sandbox gets the configured default again, not its earlier per-request value (the override is not recorded on a snapshot).
+- Pool replenishment boots are not counted against `max_sandboxes`.
+
 ## Egress safety defaults — 2026-12-02
 
 A sandbox could reach services on the host itself and any link-local address. Evidence and design: `docs/findings.md` finding 35.

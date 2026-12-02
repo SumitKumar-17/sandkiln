@@ -27,6 +27,7 @@ export function registerCreate(sandbox: Command): void {
     .addOption(new Option("--egress-mode <allow_all|deny_all>", "outbound network policy default").choices(["allow_all", "deny_all"] as const))
     .option("--allow-cidr <cidr>", "CIDR to explicitly allow outbound (repeatable); only meaningful with --egress-mode", accumulate, [] as string[])
     .option("--deny-cidr <cidr>", "CIDR to explicitly deny outbound (repeatable); only meaningful with --egress-mode", accumulate, [] as string[])
+    .option("--max-lifetime <seconds>", "destroy the sandbox after it has run this long (the daemon default and ceiling are SANDKILN_MAX_SANDBOX_LIFETIME_SECS)", parsePositiveInt("--max-lifetime"))
     .action(async function (
       this: Command,
       opts: {
@@ -42,6 +43,7 @@ export function registerCreate(sandbox: Command): void {
         egressMode?: "allow_all" | "deny_all";
         allowCidr: string[];
         denyCidr: string[];
+        maxLifetime?: number;
       },
     ) {
       const { baseUrl, token } = clientOptions(this);
@@ -61,6 +63,7 @@ export function registerCreate(sandbox: Command): void {
           drives: opts.drive.length > 0 ? opts.drive : undefined,
           env: Object.keys(opts.env).length > 0 ? opts.env : undefined,
           egress: buildEgressOption(opts),
+          maxLifetimeSecs: opts.maxLifetime,
         });
         process.stdout.write(`${created.id}\n`);
       } catch (error) {
@@ -106,6 +109,7 @@ export function registerGetOrCreate(sandbox: Command): void {
     )
     .option("--allow-cidr <cidr>", "CIDR to explicitly allow outbound (repeatable); only meaningful with --egress-mode", accumulate, [] as string[])
     .option("--deny-cidr <cidr>", "CIDR to explicitly deny outbound (repeatable); only meaningful with --egress-mode", accumulate, [] as string[])
+    .option("--max-lifetime <seconds>", "destroy the sandbox after it has run this long (the daemon default and ceiling are SANDKILN_MAX_SANDBOX_LIFETIME_SECS)", parsePositiveInt("--max-lifetime"))
     .action(async function (
       this: Command,
       opts: {
@@ -120,6 +124,7 @@ export function registerGetOrCreate(sandbox: Command): void {
         egressMode?: "allow_all" | "deny_all";
         allowCidr: string[];
         denyCidr: string[];
+        maxLifetime?: number;
       },
     ) {
       const { baseUrl, token } = clientOptions(this);
@@ -138,6 +143,7 @@ export function registerGetOrCreate(sandbox: Command): void {
           drives: opts.drive.length > 0 ? opts.drive : undefined,
           env: Object.keys(opts.env).length > 0 ? opts.env : undefined,
           egress: buildEgressOption(opts),
+          maxLifetimeSecs: opts.maxLifetime,
         });
         process.stdout.write(`${resolved.id}  ${created ? "created" : "existing"}\n`);
       } catch (error) {

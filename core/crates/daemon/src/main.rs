@@ -194,6 +194,7 @@ async fn async_main(loaded: config::Loaded) {
     tokio::spawn(lifecycle::idle_reaper::run(state.clone(), idle_timeout, auto_suspend_timeout, archive_timeout, archive_dir));
     tokio::spawn(lifecycle::pool_replenisher::run(state.clone()));
     tokio::spawn(lifecycle::vm_watcher::run(state.clone()));
+    tokio::spawn(lifecycle::lifetime_reaper::run(state.clone()));
 
     let app = http::build_router(state.clone());
 

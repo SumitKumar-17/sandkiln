@@ -88,6 +88,8 @@ pub struct GetOrCreateSandboxRequest {
     egress: Option<crate::http::routes::sandbox::EgressPolicyRequest>,
     #[serde(default)]
     env: HashMap<String, String>,
+    #[serde(default)]
+    max_lifetime_secs: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -128,6 +130,7 @@ pub async fn get_or_create_sandbox(
             // resume-by-name behavior (see this endpoint's own doc
             // comment: "resuming an existing snapshot always uses what
             // was recorded on it").
+            let _admission = state.admit()?;
             let id = resume_snapshot_by_id(state, snapshot_id, true).await?;
             Ok(Json(GetOrCreateSandboxResponse { id, created: false }))
         }
@@ -142,6 +145,7 @@ pub async fn get_or_create_sandbox(
                 rate_limit: request.rate_limit,
                 egress: request.egress,
                 env: request.env,
+                max_lifetime_secs: request.max_lifetime_secs,
             };
             let id = create_sandbox_core(&state, create_request).await?;
             Ok(Json(GetOrCreateSandboxResponse { id, created: true }))

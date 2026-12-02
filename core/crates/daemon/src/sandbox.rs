@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex};
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// What a fork owns of its network: a tap and the (snapshot-owned) guest IP
 /// it needs to address that tap's egress rules.
@@ -111,4 +111,13 @@ pub struct Sandbox {
     /// `crate::http::routes::logs`). Not carried across resume/fork/restore,
     /// same as `pty_session_count` — always empty on a fresh `Sandbox`.
     pub log_sessions: Mutex<HashMap<String, Arc<crate::log_session::LogSession>>>,
+    /// When the lifetime reaper destroys this sandbox; `None` = no limit. Set
+    /// from the moment the VM is running (create, resume, fork and restore each
+    /// start it), so a resumed sandbox gets a fresh span.
+    pub lifetime_deadline: Option<Instant>,
+}
+
+/// The deadline for a sandbox that starts running now with `lifetime` to live.
+pub fn lifetime_deadline(lifetime: Option<Duration>) -> Option<Instant> {
+    lifetime.map(|d| Instant::now() + d)
 }

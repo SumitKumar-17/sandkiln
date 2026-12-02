@@ -7,7 +7,7 @@ description: Every kiln sandbox subcommand -- lifecycle, filesystem, preview, tu
 
 | Command | What it does |
 |---|---|
-| `create` | Boot a new sandbox. `--name <name>`, `--tag <key=value>` (repeatable), `--vcpu <count>`, `--mem <mib>`, `--image <id>`, `--rate-bandwidth <bytes-per-sec>`, `--rate-ops <ops-per-sec>`, `--drive <id[:ro]>` (repeatable — attach an existing persistent drive, `:ro` for read-only). A plain create matching a configured pool's image/resources (and no `--drive`/rate flags) resumes a warm snapshot automatically — see [`kiln pool`](/api-reference/cli/pool). |
+| `create` | Boot a new sandbox. `--name <name>`, `--tag <key=value>` (repeatable), `--vcpu <count>`, `--mem <mib>`, `--image <id>`, `--max-lifetime <seconds>`, `--rate-bandwidth <bytes-per-sec>`, `--rate-ops <ops-per-sec>`, `--drive <id[:ro]>` (repeatable — attach an existing persistent drive, `:ro` for read-only). A plain create matching a configured pool's image/resources (and no `--drive`/rate flags) resumes a warm snapshot automatically — see [`kiln pool`](/api-reference/cli/pool). |
 | `get-or-create` | Resolve `--name` (required) to a sandbox in one call: live as-is, resumed if stopped, or created fresh. Prints the id and whether it was freshly created. `--tag`, `--vcpu`, `--mem`, `--rate-bandwidth`, `--rate-ops`, `--drive` (all used only if a fresh sandbox is created). |
 | `by-name <name>` | Resolve a name to a live sandbox's id. |
 | `ls` | List sandboxes. `--tag <key=value>` (repeatable) filters. |

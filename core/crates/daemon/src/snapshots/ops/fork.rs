@@ -120,6 +120,7 @@ pub(crate) async fn fork_snapshot_by_id(state: Arc<AppState>, snapshot_id: Strin
             // identical field above.
             mounts: snapshot.mounts.clone(),
             log_sessions: Default::default(),
+        lifetime_deadline: crate::sandbox::lifetime_deadline(state.config.max_sandbox_lifetime),
         };
         (sandbox, snapshot.egress.clone(), guest_ip, tap_device)
     };
