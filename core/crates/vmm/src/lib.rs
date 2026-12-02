@@ -2,6 +2,7 @@
 
 pub mod drive;
 pub mod egress;
+pub mod egress_sweep;
 mod firecracker_api;
 pub mod image;
 pub mod jailer;

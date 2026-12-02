@@ -81,6 +81,8 @@ Run `scripts/preflight-check.sh` again after any of these before trusting the re
 
 **After a crash or `SIGKILL`**, the shutdown path is skipped and Firecracker child processes are orphaned: they are not in a process group the daemon tears down on its own exit. If sandboxes seem stuck after an unclean exit, check `pgrep -a firecracker` and clear them with `pkill -x firecracker`, then restart the daemon. Use the exact-name match, never `-f`, which can match an unrelated process (or your own shell) whose command line contains the string. `sandkilnd-ctl.sh restart` reaps them for you.
 
+The per-sandbox firewall chains (`SK-EG-<tap>` and their `FORWARD` rules) live in the kernel, so a crash leaves them behind too. The daemon removes every one of them when it starts, before it accepts requests, and logs how many it removed. This assumes one daemon owns these chains on the host; an orphaned Firecracker process loses its egress policy with them, which is another reason to clear orphans as above. `scripts/restart-test.sh` crashes a daemon with three `deny_all` sandboxes and checks this.
+
 ## Persistent state
 
 Only these outlive a sandbox stop:

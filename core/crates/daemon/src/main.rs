@@ -96,6 +96,23 @@ async fn async_main(loaded: config::Loaded) {
     net_manager
         .apply_safety_defaults(config.egress_safety_defaults)
         .expect("install the always-on sandbox network safety rules (needs CAP_NET_ADMIN; set SANDKILN_EGRESS_SAFETY_DEFAULTS=false to skip them)");
+    // No sandbox survives a restart, so every per-sandbox egress chain still in
+    // the kernel was left by a daemon that died without cleaning up.
+    match sandkiln_vmm::egress_sweep::sweep_stale() {
+        Ok(report) => {
+            if report.jumps_removed > 0 || report.chains_removed > 0 {
+                tracing::warn!(
+                    jumps = report.jumps_removed,
+                    chains = report.chains_removed,
+                    "removed per-sandbox egress rules left behind by a previous daemon that did not shut down cleanly"
+                );
+            }
+            for failure in &report.failures {
+                tracing::warn!(%failure, "could not remove a stale egress rule; a sandbox that reuses its address may inherit the old policy");
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "could not read the firewall rules to remove stale per-sandbox egress state"),
+    }
     tracing::info!(bridge = %config.bridge_name, gateway = %config.bridge_gateway, %uplink, egress_safety_defaults = config.egress_safety_defaults, "sandbox network ready");
 
     let drives = DriveStore::new(&config.drives_dir)
