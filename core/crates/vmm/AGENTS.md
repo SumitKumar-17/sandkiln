@@ -102,6 +102,11 @@ behavior belongs here, not in `daemon`.
   replies). Rule text is pure and unit-tested; `apply(enabled, ..)` is idempotent
   and also removes the rules when disabled. Called once at daemon start via
   `NetworkManager::apply_safety_defaults`.
+- **`egress_sweep.rs`** — `sweep_stale()`, called once at daemon start: deletes
+  every `SK-EG-*` chain and every `FORWARD` jump into one (no sandbox survives
+  a restart, so all of them are left by a daemon that died hard). The daemon
+  owns that namespace. Parsing (`stale_jump_deletions`, `stale_chains`) is pure
+  and unit-tested; a single failed deletion is reported, not fatal.
 - **`egress.rs`** — per-sandbox firewall: `EgressPolicy`
   (`AllowAll`/`DenyAll` + CIDRs), `apply()`/`remove()` managing one
   iptables chain per sandbox (`SK-EG-<tap_device>`) with a jump rule

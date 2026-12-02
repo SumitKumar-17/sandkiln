@@ -15,6 +15,13 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Stale egress chains removed at daemon start — 2026-12-02
+
+A daemon that died hard (`SIGKILL`, a panic) left every per-sandbox egress chain and its `FORWARD` jump in the kernel. The jump is keyed by guest IP, so the next sandbox to be leased that address was filtered by a dead sandbox's policy.
+
+### Fixed
+- The daemon removes every `SK-EG-*` chain and every `FORWARD` jump into one before it starts accepting requests, and logs how many it removed ([finding 36](https://github.com/SumitKumar-17/sandkiln/blob/main/docs/findings.md)). `scripts/restart-test.sh` gained a hard-crash section that checks it with three `deny_all` sandboxes. An orphaned Firecracker process loses its egress policy with its chain; clear orphans as before.
+
 ## Firecracker version in `/status` — 2026-12-02
 
 Which Firecracker a daemon drives decides which snapshots it can restore (one minor version), but the only way to see it was the daemon log.

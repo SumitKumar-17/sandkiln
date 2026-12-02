@@ -93,5 +93,36 @@ for i in 1 2 3; do
   s="$(api "$BASE/snapshots" | json "next((s['id'] for s in d['snapshots'] if s.get('name')=='$run-$i'), '')")"
   [ -n "$s" ] && api -X DELETE "$BASE/snapshots/$s" -o /dev/null
 done
+# A hard crash skips every cleanup. The per-sandbox egress chains it leaves in
+# the kernel belong to nothing and must be removed when the next daemon starts.
+# Reading the firewall needs root: without passwordless sudo this part is skipped.
+echo; echo "=== hard crash: stale egress rules ==="
+IPT=(iptables)
+[ "$(id -u)" -ne 0 ] && IPT=(sudo -n iptables)
+if ! "${IPT[@]}" -S >/dev/null 2>&1; then
+  echo "  skip - cannot read iptables (needs root or passwordless sudo)"
+else
+  stale_count() { "${IPT[@]}" -S | grep -c -- 'SK-EG-' || true; }
+  for i in 1 2 3; do
+    api -X POST "$BASE/sandboxes" -H 'content-type: application/json' -d "{\"egress\":{\"mode\":\"deny_all\"},\"tags\":{\"crash\":\"$run\"}$IMAGE_JSON}" -o /dev/null
+  done
+  pid="$(cat "$PID_FILE")"
+  orphans="$(pgrep -P "$pid" -x firecracker)"
+  [ "$(stale_count)" -ge 3 ] && ok "three egress chains exist while the sandboxes run" || bad "expected egress chains for three sandboxes, saw $(stale_count) lines"
+  kill -KILL "$pid"
+  for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+  [ "$(stale_count)" -ge 3 ] && ok "the crash left the chains behind (the leak this guards against)" || bad "no chains left after a hard crash; the test is not exercising the leak"
+  # The orphaned VMs are unowned processes the new daemon cannot adopt; stop only the ones this test started.
+  for o in $orphans; do [ "$(cat "/proc/$o/comm" 2>/dev/null)" = firecracker ] && kill -KILL "$o" 2>/dev/null; done
+  rm -f "$PID_FILE"
+  "$CTL" start --no-build >/dev/null 2>&1 || { bad "daemon failed to restart after the crash"; exit 1; }
+  left="$(stale_count)"
+  [ "$left" -eq 0 ] && ok "the restarted daemon removed every stale egress chain and jump rule" || bad "$left stale egress line(s) remain after restart"
+  fresh="$(api -X POST "$BASE/sandboxes" -H 'content-type: application/json' -d "{\"tags\":{\"crash\":\"$run\"}$IMAGE_JSON}" | json 'd.get("id","")')"
+  out="$(api -m 20 -X POST "$BASE/sandboxes/$fresh/exec" -H 'content-type: application/json' -d '{"command":"echo","args":["alive"]}')"
+  case "$out" in *alive*) ok "a sandbox created after the crash runs" ;; *) bad "sandbox created after the crash did not respond: $out" ;; esac
+  [ -n "$fresh" ] && api -X DELETE "$BASE/sandboxes/$fresh?keep=false" -o /dev/null
+fi
+
 echo; [ "$FAIL" -eq 0 ] && echo "restart test: passed" || echo "restart test: $FAIL failed"
 exit "$FAIL"

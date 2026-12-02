@@ -392,6 +392,35 @@ every per-sandbox chain), `SK-INPUT` and `SK-INPUT6`, behind
 getting `open`), by drop counters on a link-local connect, and by the full
 suite (471 of 471).
 
+### 36. A hard daemon crash left per-sandbox egress chains in the kernel. FIXED
+Found on 2026-12-02 as an `SK-EG-sktap15` chain, with a `FORWARD` jump for
+172.16.0.27, still present after a daemon restart; the chain was empty. Checked
+the ownership question (a per-sandbox chain and its jump live in the kernel, so
+they outlive the daemon that made them) with a real daemon: 48 concurrent
+create/destroy cycles with `deny_all` left nothing behind, so the ordinary
+create, stop and snapshot paths do clean up. `kill -9` of a daemon with three
+`deny_all` sandboxes left all three chains and all three jumps, nothing swept
+them at the next start, and the three Firecracker processes were orphaned as
+documented. That is a real leak, and not inert: the jump matches the guest IP,
+so the next sandbox leased that address would be filtered by a dead sandbox's
+policy ahead of its own. The fix is a sweep at daemon start
+(`vmm/src/egress_sweep.rs`, run before the listener binds): no sandbox survives
+a restart, so every `SK-EG-` chain and `FORWARD` jump to one is stale and is
+removed; the daemon owns that namespace like `SK-HARD-DENY` and `SK-INPUT`.
+Unit tests cover the rule parsing (including rules of other tools being left
+alone); `scripts/restart-test.sh` now crashes the daemon with three `deny_all`
+sandboxes, checks the chains survive the crash (so the test exercises the
+leak), then checks the restarted daemon removed all of them and still creates a
+working sandbox. Not proven: how the one empty chain on the box came about. An
+empty chain with a live jump means a teardown deleted the rules but not the
+jump (`egress::remove` is best-effort and its `-D` may have failed), which the
+crash path alone does not produce; the sweep removes that state at the next
+start but a live daemon would still carry it until then. Two consequences left
+as they were: a Firecracker process orphaned by the crash now also loses its
+egress policy (it has no owner either, and `sandkilnd-ctl.sh restart` or
+`pkill -x firecracker` is still the way to clear it), and the sweep assumes one
+daemon owns the host's firewall chains.
+
 ### 27. Pool claim bookkeeping under full-suite load. FIXED (test isolation)
 Intermittent `18-pool` failures: `warm_ready` read 0 where 1 was expected,
 the pool's warm snapshot was missing at delete, and `claimed` read 1 with both
