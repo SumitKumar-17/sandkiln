@@ -12,6 +12,7 @@ export async function getStatus(options: PoolOptions = {}): Promise<DaemonStatus
   const body = await request<DaemonStatusBody>({ ...client, method: "GET", path: "/status" });
   return {
     version: body.version,
+    firecrackerVersion: body.firecracker_version ?? undefined,
     uptimeSecs: body.uptime_secs,
     authEnabled: body.auth_enabled,
     jailerEnabled: body.jailer_enabled,

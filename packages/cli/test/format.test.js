@@ -325,6 +325,15 @@ test("formatStatus shows the sandbox and lifetime limits only when one is set", 
   assert.match(formatStatus({ ...base, limits: { maxSandboxLifetimeSecs: 3600 } }), /limits {6}sandboxes unlimited, lifetime 1h/);
 });
 
+test("formatStatus names the Firecracker release when the daemon reports it", () => {
+  const out = formatStatus({
+    version: "0.0.1", firecrackerVersion: "v1.18.0", uptimeSecs: 1, authEnabled: true, jailerEnabled: false,
+    counts: { sandboxes: 0, heldSnapshots: 0, retiredCheckpoints: 0, pools: 0, poolWarmReady: 0 },
+    tapPool: { size: 1, free: 1 }, sandboxesCreatedTotal: 0, rootfsClones: { reflink: 0, copy: 0 }, disk: [], warnings: [],
+  });
+  assert.match(out, /^sandkilnd 0\.0\.1 {2}firecracker v1\.18\.0 {2}up /);
+});
+
 test("formatStatus prints counts, disk and warnings", () => {
   const out = formatStatus({
     version: "0.0.1",
@@ -340,6 +349,7 @@ test("formatStatus prints counts, disk and warnings", () => {
     warnings: ["open auth"],
   });
   assert.match(out, /up 1h 1m/);
+  assert.doesNotMatch(out, /firecracker/);
   assert.match(out, /tap devices 30\/32 free/);
   assert.match(out, /guest IPs {4}250\/253 free, 1 held by snapshots/);
   assert.match(out, /50\.0 GiB free of 100\.0 GiB/);

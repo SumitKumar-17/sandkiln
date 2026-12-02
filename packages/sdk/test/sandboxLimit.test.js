@@ -57,6 +57,20 @@ test("maxLifetimeSecs is sent as max_lifetime_secs by create and getOrCreate, an
   } finally { d.close(); }
 });
 
+test("getStatus passes the Firecracker release through and tolerates its absence", async () => {
+  const base = {
+    version: "0", uptime_secs: 1, auth_enabled: false, jailer_enabled: false,
+    counts: { sandboxes: 0, held_snapshots: 0, retired_checkpoints: 0, pools: 0, pool_warm_ready: 0 },
+    tap_pool: { size: 4, free: 4 }, sandboxes_created_total: 0, rootfs_clones: { reflink: 0, copy: 0 }, disk: [], warnings: [],
+  };
+  for (const [wire, expected] of [["v1.18.0", "v1.18.0"], [null, undefined], [undefined, undefined]]) {
+    const d = await fakeDaemon({ status: 200, body: { ...base, firecracker_version: wire } });
+    try {
+      assert.equal((await getStatus({ baseUrl: d.baseUrl })).firecrackerVersion, expected);
+    } finally { d.close(); }
+  }
+});
+
 test("getStatus reports the limits, leaving unlimited fields undefined and tolerating older daemons", async () => {
   const base = {
     version: "0", uptime_secs: 1, auth_enabled: false, jailer_enabled: false,

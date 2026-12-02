@@ -34,6 +34,8 @@ class DaemonStatus:
     # Operator limits; `None` = unlimited (or an older daemon that does not report them).
     max_sandboxes: int | None = None
     max_sandbox_lifetime_secs: int | None = None
+    # Firecracker release the daemon drives (`v1.18.0`); `None` when unknown or on an older daemon.
+    firecracker_version: str | None = None
 
 
 def get_status(base_url: str | None = None, auth_token: str | None = None) -> DaemonStatus:
@@ -67,4 +69,5 @@ def to_daemon_status(body: dict) -> DaemonStatus:
         warnings=body["warnings"],
         max_sandboxes=(body.get("limits") or {}).get("max_sandboxes"),
         max_sandbox_lifetime_secs=(body.get("limits") or {}).get("max_sandbox_lifetime_secs"),
+        firecracker_version=body.get("firecracker_version"),
     )

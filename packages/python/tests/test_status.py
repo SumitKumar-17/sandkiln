@@ -20,3 +20,9 @@ def test_maps_the_wire_document():
     assert (s.sandboxes, s.tap_devices_free, s.rootfs_clones_reflink) == (2, 30, 7)
     assert (s.tap_devices_in_use, s.ip_free, s.ips_held_by_snapshots) == (2, 250, 1)
     assert s.warnings == ["w"] and s.disk[0]["free_bytes"] == 5
+
+
+def test_firecracker_version_is_optional():
+    assert to_daemon_status({**BODY, "firecracker_version": "v1.18.0"}).firecracker_version == "v1.18.0"
+    assert to_daemon_status({**BODY, "firecracker_version": None}).firecracker_version is None
+    assert to_daemon_status(BODY).firecracker_version is None  # an older daemon omits the field
