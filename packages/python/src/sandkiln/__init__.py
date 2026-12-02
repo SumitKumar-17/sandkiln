@@ -5,7 +5,7 @@ from .asandbox import AsyncSandbox
 from .astreams import AsyncLogStream, AsyncPtySession
 from .atunnel import AsyncTunnelHandle
 from .drive import Drive, DriveHolder, DriveInfo
-from .errors import SandkilnApiError, SandkilnExecTimeoutError
+from .errors import SandkilnApiError, SandkilnExecTimeoutError, SandkilnSandboxLimitError
 from .image import Image, ImageInfo
 from .pool import Pool, PoolInfo
 from .sandbox import DirEntry, DriveAttachment, ExecResult, MountInfo, Sandbox, SandboxInfo, SnapshotInfo, StopResult
@@ -46,5 +46,6 @@ __all__ = [
     "DaemonStatus",
     "get_status",
     "SandkilnApiError",
+    "SandkilnSandboxLimitError",
     "SandkilnExecTimeoutError",
 ]

@@ -12,6 +12,7 @@ Operator view of the daemon. Behind the bearer token (unlike `/metrics`) because
 | `version`, `uptime_secs` | Daemon build version and seconds since start. |
 | `auth_enabled`, `jailer_enabled` | Whether `auth_token` is set and whether sandboxes boot under the jailer. |
 | `counts` | `sandboxes` (live), `held_snapshots`, `retired_checkpoints`, `pools`, `pool_warm_ready`. |
+| `limits` | `max_sandboxes` and `max_sandbox_lifetime_secs`, each `null` when unlimited. |
 | `tap_pool` | `size` (configured), `free` (leasable now) and `in_use` (taps plugged into running sandboxes, forks included). Held snapshots hold no tap, so they are not counted here. |
 | `ip_pool` | `size` (253 in the sandbox /24), `free`, and `held_by_snapshots`. Every running sandbox and every held snapshot holds one address, so this is the pool that bounds how many snapshots can exist. |
 | `sandboxes_created_total` | Creates since daemon start. |

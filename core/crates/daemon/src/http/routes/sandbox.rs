@@ -61,6 +61,12 @@ pub struct CreateSandboxRequest {
     /// snapshot/resume/fork like `tags`.
     #[serde(default)]
     pub(crate) env: HashMap<String, String>,
+    /// Seconds this sandbox may run before it is destroyed. Defaults to
+    /// `max_sandbox_lifetime_secs`, which is also the ceiling (`400` above it
+    /// or for `0`). Counts from when the VM starts running, so a resumed
+    /// sandbox gets the configured default again, not this value.
+    #[serde(default)]
+    pub(crate) max_lifetime_secs: Option<u64>,
 }
 
 #[derive(Deserialize, Clone, Copy)]

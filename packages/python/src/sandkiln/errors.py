@@ -14,6 +14,25 @@ class SandkilnApiError(Exception):
         self.body = body
 
 
+class SandkilnSandboxLimitError(SandkilnApiError):
+    """The daemon is at its `max_sandboxes` limit (status 429): a create,
+    resume, fork or restore was refused because that many sandboxes are
+    already running. Retry after one stops. A subclass of
+    `SandkilnApiError`, so code that already catches that keeps working."""
+
+    def __init__(self, message: str, body: Any = None):
+        super().__init__(429, message, body)
+
+
+def api_error_for(status: int, message: str, body: Any = None) -> SandkilnApiError:
+    """The error for a non-2xx response: the typed limit error for the
+    daemon's own sandbox-limit 429 (not a proxy's rate limit), else the
+    generic one."""
+    if status == 429 and message.startswith("sandbox limit reached"):
+        return SandkilnSandboxLimitError(message, body)
+    return SandkilnApiError(status, message, body)
+
+
 class SandkilnExecTimeoutError(SandkilnApiError):
     """`run_command` hit its `timeout`: the guest killed the command's whole
     process group. `stdout`/`stderr` hold what it had printed by then.

@@ -5,11 +5,12 @@ something proven on real hardware, not just code that compiles. Detail,
 findings and numbers live in [`docs/`](docs/README.md).
 
 Last verified 2026-12-02 on the dev box (Intel i9-13900K, kernel 6.8,
-Firecracker v1.18.0), for the egress safety defaults on top of the Firecracker
-upgrade: unit tests passing, clippy clean, the live suite
-(`scripts/integration-test.sh`, 471 checks over 36 topics) passed 471 of 471, `scripts/dev.sh examples-smoke` passed 12 with one skipped (needs an S3
-endpoint). `scripts/restart-test.sh` was last run on the Firecracker upgrade
-(passed, including the snapshot version refusal), not for this change. Snapshots taken under v1.16.1 do not load
+Firecracker v1.18.0), for the sandbox limits on top of the Firecracker upgrade
+and the egress safety defaults: unit tests passing, clippy clean, the live suite
+(`scripts/integration-test.sh`, 485 checks over 37 topics) passed 485 of 485,
+`scripts/limits-test.sh` (17 checks, restarts the daemon with the limits set),
+`scripts/restart-test.sh` and `scripts/dev.sh examples-smoke` (12 passed, 1
+skipped: needs an S3 endpoint) passed. Snapshots taken under v1.16.1 do not load
 under v1.18.0 ([finding 34](docs/findings.md)).
 
 Status key: **done** works end to end and is verified; **partial** works with
@@ -29,7 +30,7 @@ a stated gap; **planned** not built.
 | Drives and remote storage | done | Read-only sharing, S3-compatible mounts via rclone in the guest. |
 | Egress policy | partial | IP/CIDR allow and deny per sandbox. Always-on drops of link-local, the bridge subnet and everything addressed to the host (`egress_safety_defaults`). No domain or port rules, per-sandbox policy IPv4 only. |
 | Preview, tunnel, PTY, streamed exec | partial | HTTP preview only (no WebSocket proxy). PTY and exec-stream are in the JS/TS SDK, the Python SDK and the CLI; no live PTY resize, no exec kill. |
-| Security | partial | Bridge isolation, ceilings, rate limits done. Jailer is opt-in and verified working on the dev box (finding 32 fixed). No seccomp. No seccomp. |
+| Security | partial | Bridge isolation, ceilings, rate limits, `max_sandboxes` and a maximum sandbox lifetime done. Jailer is opt-in and verified working on the dev box (finding 32 fixed). No seccomp. No seccomp. |
 | Auth | partial | Single bearer token. Per-token scoping planned. |
 | Images | partial | Register and boot prebuilt ext4 images. No OCI conversion, no managed catalog. |
 | Observability | done | Structured logs, request ids, `/metrics`, JSON logs, console capture. `GET /status` shipped with `kiln status` and SDK `getStatus`/`get_status`. |

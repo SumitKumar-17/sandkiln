@@ -31,6 +31,9 @@ class DaemonStatus:
     rootfs_clones_copy: int
     disk: list[dict]
     warnings: list[str]
+    # Operator limits; `None` = unlimited (or an older daemon that does not report them).
+    max_sandboxes: int | None = None
+    max_sandbox_lifetime_secs: int | None = None
 
 
 def get_status(base_url: str | None = None, auth_token: str | None = None) -> DaemonStatus:
@@ -62,4 +65,6 @@ def to_daemon_status(body: dict) -> DaemonStatus:
         rootfs_clones_copy=body["rootfs_clones"]["copy"],
         disk=body["disk"],
         warnings=body["warnings"],
+        max_sandboxes=(body.get("limits") or {}).get("max_sandboxes"),
+        max_sandbox_lifetime_secs=(body.get("limits") or {}).get("max_sandbox_lifetime_secs"),
     )

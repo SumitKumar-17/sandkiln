@@ -234,6 +234,7 @@ pub(crate) async fn claim_from_pool(
         sandbox.created_at = created_at;
         sandbox.egress = egress;
         sandbox.env = request.env.clone();
+        sandbox.lifetime_deadline = crate::sandbox::lifetime_deadline(request.max_lifetime_secs.map(std::time::Duration::from_secs));
         // Slot now durably owned by this live Sandbox -- released later
         // by destroy_sandbox_by_id/snapshot_and_stop.
         sandbox.source_pool_id = Some(pool_id);

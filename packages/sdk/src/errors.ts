@@ -14,6 +14,26 @@ export class SandkilnApiError extends Error {
 }
 
 /**
+ * The daemon is at its `max_sandboxes` limit (status 429): a create, resume,
+ * fork or restore was refused because that many sandboxes are already running.
+ * Retry after one stops. A subclass of `SandkilnApiError`, so code that already
+ * catches that keeps working.
+ */
+export class SandkilnSandboxLimitError extends SandkilnApiError {
+  constructor(message: string, body?: unknown) {
+    super(429, message, body);
+    this.name = "SandkilnSandboxLimitError";
+  }
+}
+
+/** The error for a non-2xx response: the typed limit error for the daemon's
+ * own sandbox-limit 429 (not a proxy's rate limit), else the generic one. */
+export function apiErrorFor(status: number, message: string, body?: unknown): SandkilnApiError {
+  if (status === 429 && message.startsWith("sandbox limit reached")) return new SandkilnSandboxLimitError(message, body);
+  return new SandkilnApiError(status, message, body);
+}
+
+/**
  * `runCommand` hit its `timeoutSeconds`: the guest killed the command's whole
  * process group, and this carries whatever it had printed by then. A subclass
  * of `SandkilnApiError` (status 504), so code that already catches that keeps

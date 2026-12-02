@@ -26,6 +26,10 @@ pub enum AppError {
     /// caller retrying later is the correct response, not a client
     /// mistake (`BadRequest`) or a fixed conflict (`Conflict`).
     ServiceUnavailable(String),
+    /// The daemon is at its configured `max_sandboxes`: retry once a sandbox
+    /// stops, or raise the limit. Distinct from `503`, which is a resource
+    /// (tap, address) running out rather than a policy ceiling.
+    TooManyRequests(String),
     Internal(std::io::Error),
 }
 
@@ -56,6 +60,7 @@ impl AppError {
             AppError::BadGateway(message) => (StatusCode::BAD_GATEWAY, message.clone()),
             AppError::GatewayTimeout(message) => (StatusCode::GATEWAY_TIMEOUT, message.clone()),
             AppError::ServiceUnavailable(message) => (StatusCode::SERVICE_UNAVAILABLE, message.clone()),
+            AppError::TooManyRequests(message) => (StatusCode::TOO_MANY_REQUESTS, message.clone()),
             AppError::Internal(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
         }
     }
@@ -129,6 +134,13 @@ mod tests {
         let (status, message) = status_and_message(AppError::BadGateway("connection refused".to_string()).into_response()).await;
         assert_eq!(status, StatusCode::BAD_GATEWAY);
         assert_eq!(message, "connection refused");
+    }
+
+    #[tokio::test]
+    async fn too_many_requests_is_429_with_the_given_message_verbatim() {
+        let (status, message) = status_and_message(AppError::TooManyRequests("limit reached".to_string()).into_response()).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(message, "limit reached");
     }
 
     #[tokio::test]

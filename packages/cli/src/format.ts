@@ -258,6 +258,13 @@ export function formatStatus(s: DaemonStatus): string {
     `sandboxes   ${s.counts.sandboxes} live, ${s.sandboxesCreatedTotal} created since start`,
     `snapshots   ${s.counts.heldSnapshots} held, ${s.counts.retiredCheckpoints} retired`,
     `pools       ${s.counts.pools} configured, ${s.counts.poolWarmReady} warm ready`,
+    ...(s.limits && (s.limits.maxSandboxes !== undefined || s.limits.maxSandboxLifetimeSecs !== undefined)
+      ? [
+          `limits      ${s.limits.maxSandboxes !== undefined ? `${s.counts.sandboxes}/${s.limits.maxSandboxes} sandboxes` : "sandboxes unlimited"}, ${
+            s.limits.maxSandboxLifetimeSecs !== undefined ? `lifetime ${humanDuration(s.limits.maxSandboxLifetimeSecs)}` : "lifetime unlimited"
+          }`,
+        ]
+      : []),
     `tap devices ${s.tapPool.free}/${s.tapPool.size} free`,
     ...(s.ipPool ? [`guest IPs    ${s.ipPool.free}/${s.ipPool.size} free, ${s.ipPool.heldBySnapshots} held by snapshots`] : []),
     `rootfs      ${s.rootfsClones.reflink} reflink, ${s.rootfsClones.copy} copy clones`,

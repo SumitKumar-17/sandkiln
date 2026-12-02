@@ -144,6 +144,11 @@ pub struct Config {
     /// Always-on drops of link-local, bridge-subnet and host-bound sandbox
     /// traffic (`sandkiln_vmm::network_safety`).
     pub egress_safety_defaults: bool,
+    /// Cap on running sandboxes (`AppState::admit`); `None` = no limit.
+    pub max_sandboxes: Option<usize>,
+    /// Longest a sandbox may run, and the ceiling for a request's own
+    /// `max_lifetime_secs`; `None` = no limit.
+    pub max_sandbox_lifetime: Option<Duration>,
     /// Cap on retained time-travel checkpoints; `0` = unlimited.
     pub retained_checkpoints_max: usize,
     /// Warm instances of the default shape kept ready (the `default` pool); 0 disables.
@@ -337,6 +342,8 @@ impl Config {
             kernel_args: r.opt_string("kernel_args").unwrap_or_default(),
             snapshot_dirty_tracking: r.flag("snapshot_dirty_tracking"),
             egress_safety_defaults: r.flag("egress_safety_defaults"),
+            max_sandboxes: Some(r.number::<usize>("max_sandboxes")).filter(|n| *n > 0),
+            max_sandbox_lifetime: r.opt_secs("max_sandbox_lifetime_secs"),
             retained_checkpoints_max: r.number("retained_checkpoints_max"),
             default_warm_count,
             jailer,
@@ -378,6 +385,8 @@ impl Config {
             "kernel_args" => Some(self.kernel_args.clone()).filter(|a| !a.is_empty()),
             "snapshot_dirty_tracking" => Some(self.snapshot_dirty_tracking.to_string()),
             "egress_safety_defaults" => Some(self.egress_safety_defaults.to_string()),
+            "max_sandboxes" => self.max_sandboxes.map(|n| n.to_string()),
+            "max_sandbox_lifetime_secs" => secs(&self.max_sandbox_lifetime),
             "firecracker_bin" => p(&self.firecracker_bin),
             "kernel_path" => p(&self.kernel_path),
             "base_rootfs" => p(&self.base_rootfs_path),
@@ -586,6 +595,26 @@ mod tests {
         assert!(on.config.egress_safety_defaults);
         let off = Config::resolve(env(&[("SANDKILN_EGRESS_SAFETY_DEFAULTS", "false")]), None).unwrap_or_else(|e| panic!("{e}"));
         assert!(!off.config.egress_safety_defaults);
+    }
+
+    #[test]
+    fn sandbox_limits_are_off_by_default_and_zero_disables_them() {
+        let unset = Config::resolve(env(&[]), None).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(unset.config.max_sandboxes, None);
+        assert_eq!(unset.config.max_sandbox_lifetime, None);
+        let zero = Config::resolve(env(&[("SANDKILN_MAX_SANDBOXES", "0"), ("SANDKILN_MAX_SANDBOX_LIFETIME_SECS", "0")]), None)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(zero.config.max_sandboxes, None);
+        assert_eq!(zero.config.max_sandbox_lifetime, None);
+        let set = Config::resolve(env(&[("SANDKILN_MAX_SANDBOXES", "8"), ("SANDKILN_MAX_SANDBOX_LIFETIME_SECS", "3600")]), None)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(set.config.max_sandboxes, Some(8));
+        assert_eq!(set.config.max_sandbox_lifetime, Some(Duration::from_secs(3600)));
+    }
+
+    #[test]
+    fn a_non_numeric_sandbox_limit_is_a_config_error() {
+        assert!(Config::resolve(env(&[("SANDKILN_MAX_SANDBOXES", "lots")]), None).is_err());
     }
 
     const EXAMPLE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../sandkiln.example.toml"));

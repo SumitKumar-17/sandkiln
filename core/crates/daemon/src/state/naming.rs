@@ -146,6 +146,8 @@ mod tests {
             kernel_args: String::new(),
                 snapshot_dirty_tracking: true,
                 egress_safety_defaults: true,
+                max_sandboxes: None,
+                max_sandbox_lifetime: None,
             retained_checkpoints_max: 16,
             default_warm_count: 0,
             state_dir: dir.join("state"),

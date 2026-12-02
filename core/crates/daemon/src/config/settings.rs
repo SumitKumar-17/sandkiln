@@ -101,6 +101,18 @@ pub const SETTINGS: &[Setting] = &[
     s("idle_timeout_secs", None, "lifecycle", "Destroy a sandbox after this many idle seconds. Unset or 0 disables."),
     s("auto_suspend_timeout_secs", None, "lifecycle", "Suspend (snapshot) an idle sandbox instead. Must be strictly less than `idle_timeout_secs` when both are set. Unset or 0 disables."),
     s("archive_timeout_secs", None, "lifecycle", "Move an unresumed snapshot's state and memory files to `archive_dir` after this many seconds. Unset or 0 disables."),
+    s(
+        "max_sandboxes",
+        None,
+        "lifecycle",
+        "Most sandboxes that may be running at once, counting creates, resumes, forks and checkpoint restores. A request that would exceed it is refused with `429` and counted in `sandbox_limit_rejections_total`. Unset or 0 means no limit beyond the tap pool. Pool replenishment boots are not counted.",
+    ),
+    s(
+        "max_sandbox_lifetime_secs",
+        None,
+        "lifecycle",
+        "Longest a sandbox may run, in seconds, measured from when it started running (a resumed sandbox starts again). At the limit it is destroyed, not snapshotted, and its history row ends as `lifetime_exceeded`. A create request may ask for a shorter `max_lifetime_secs`, never a longer one. Unset or 0 means no limit.",
+    ),
     s("jailer_enabled", Some("false"), "jailer", "Boot sandboxes under the Firecracker jailer (chroot, cgroups, dedicated uid/gid). `true` or `1` enables."),
     s("jailer_bin", Some("~/sandkiln-tools/bin/jailer"), "jailer", "Path to the jailer binary (setuid root)."),
     s("jailer_supervisor_bin", Some("~/sandkiln-tools/bin/sandkiln-firecracker-supervisor"), "jailer", "Static helper that runs inside each jail in place of Firecracker, so the unprivileged daemon can reach and stop it."),

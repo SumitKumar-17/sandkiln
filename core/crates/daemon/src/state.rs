@@ -6,6 +6,7 @@
 //! and naming in `naming`; both extend `AppState` and are re-exported here so
 //! callers keep using `crate::state::*`.
 
+mod admission;
 mod holders;
 mod naming;
 
@@ -109,6 +110,9 @@ pub struct AppState {
     /// Release of the Firecracker binary in use, read once at startup; `None`
     /// when it could not be queried. See `check_snapshot_version`.
     pub firecracker_version: Option<String>,
+    /// Requests past the `max_sandboxes` check that have not yet shown up in
+    /// `sandboxes` (see `admission`).
+    admitting: std::sync::atomic::AtomicUsize,
 }
 
 
@@ -152,6 +156,7 @@ impl AppState {
             tunnels: Mutex::new(HashMap::new()),
             replenish_wake: tokio::sync::Notify::new(),
             firecracker_version,
+            admitting: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 

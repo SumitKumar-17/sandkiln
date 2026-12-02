@@ -22,6 +22,10 @@ export async function getStatus(options: PoolOptions = {}): Promise<DaemonStatus
       pools: body.counts.pools,
       poolWarmReady: body.counts.pool_warm_ready,
     },
+    limits: body.limits && {
+      maxSandboxes: body.limits.max_sandboxes ?? undefined,
+      maxSandboxLifetimeSecs: body.limits.max_sandbox_lifetime_secs ?? undefined,
+    },
     tapPool: { size: body.tap_pool.size, free: body.tap_pool.free, inUse: body.tap_pool.in_use },
     ipPool: body.ip_pool && { size: body.ip_pool.size, free: body.ip_pool.free, heldBySnapshots: body.ip_pool.held_by_snapshots },
     sandboxesCreatedTotal: body.sandboxes_created_total,

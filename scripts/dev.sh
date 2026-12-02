@@ -32,6 +32,7 @@
 #   integration-test [base-url]                       scripts/integration-test.sh
 #   load-test [concurrency] [iterations] [base-url]    scripts/load-test.sh
 #   restart-test                  scripts/restart-test.sh (restarts the daemon: shutdown snapshots survive)
+#   limits-test                   scripts/limits-test.sh (restarts the daemon with max_sandboxes and a max lifetime set)
 #   bench-report [iterations] [base-url]               scripts/bench-report.sh
 #                                cold-create phase breakdown (rootfs clone,
 #                                network lease, setup join, boot, total) from
@@ -163,6 +164,9 @@ case "$subcommand" in
     ;;
   restart-test)
     exec "$SCRIPT_DIR/restart-test.sh" "$@"
+    ;;
+  limits-test)
+    exec "$SCRIPT_DIR/limits-test.sh" "$@"
     ;;
   bench-suite)
     suite="$REPO_ROOT/examples/benchmark-suite"

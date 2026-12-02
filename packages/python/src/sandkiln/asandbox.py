@@ -82,6 +82,7 @@ class AsyncSandbox:
         egress_mode: str | None = None,
         egress_allow_cidrs: list[str] | None = None,
         egress_deny_cidrs: list[str] | None = None,
+        max_lifetime_secs: int | None = None,
     ) -> "AsyncSandbox":
         resolved_base_url = resolve_base_url(base_url)
         resolved_token = resolve_auth_token(auth_token)
@@ -106,6 +107,8 @@ class AsyncSandbox:
         egress = _build_egress(egress_mode, egress_allow_cidrs, egress_deny_cidrs)
         if egress is not None:
             body["egress"] = egress
+        if max_lifetime_secs is not None:
+            body["max_lifetime_secs"] = max_lifetime_secs
         response = await request(resolved_base_url, "POST", "/sandboxes", resolved_token, body or None)
         return cls(response["id"], resolved_base_url, resolved_token)
 
@@ -138,6 +141,7 @@ class AsyncSandbox:
         egress_mode: str | None = None,
         egress_allow_cidrs: list[str] | None = None,
         egress_deny_cidrs: list[str] | None = None,
+        max_lifetime_secs: int | None = None,
     ) -> tuple["AsyncSandbox", bool]:
         resolved_base_url = resolve_base_url(base_url)
         resolved_token = resolve_auth_token(auth_token)
@@ -158,6 +162,8 @@ class AsyncSandbox:
         egress = _build_egress(egress_mode, egress_allow_cidrs, egress_deny_cidrs)
         if egress is not None:
             body["egress"] = egress
+        if max_lifetime_secs is not None:
+            body["max_lifetime_secs"] = max_lifetime_secs
         response = await request(resolved_base_url, "POST", "/sandboxes/get-or-create", resolved_token, body)
         return cls(response["id"], resolved_base_url, resolved_token), response["created"]
 

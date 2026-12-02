@@ -53,6 +53,12 @@ export interface CreateSandboxOptions extends SandboxOptions {
   /** Omitted = unrestricted outbound via the shared bridge's catch-all
    * rule. See `EgressPolicyOptions`. */
   egress?: EgressPolicyOptions;
+  /** Seconds this sandbox may run before the daemon destroys it (nothing is
+   * snapshotted; its history ends as `lifetime_exceeded`). Defaults to the
+   * daemon's `SANDKILN_MAX_SANDBOX_LIFETIME_SECS`, which is also the ceiling:
+   * a larger value, or `0`, is rejected with 400. Counts from when the VM
+   * starts running, so a resumed sandbox gets the daemon default again. */
+  maxLifetimeSecs?: number;
 }
 
 export interface DriveAttachmentOptions {
@@ -72,6 +78,8 @@ export interface GetOrCreateSandboxOptions extends SandboxOptions {
   drives?: DriveAttachmentOptions[];
   env?: Record<string, string>;
   egress?: EgressPolicyOptions;
+  /** See `CreateSandboxOptions.maxLifetimeSecs`; applies only when created fresh. */
+  maxLifetimeSecs?: number;
 }
 
 export interface ListSandboxesOptions extends SandboxOptions {
@@ -118,6 +126,7 @@ export interface CreateSandboxRequestBody {
   drives?: DriveAttachmentRequestBody[];
   env?: Record<string, string>;
   egress?: EgressPolicyRequestBody;
+  max_lifetime_secs?: number;
 }
 
 export interface CreateSandboxResponseBody {
@@ -368,6 +377,7 @@ export interface GetOrCreateSandboxRequestBody {
   drives?: DriveAttachmentRequestBody[];
   env?: Record<string, string>;
   egress?: EgressPolicyRequestBody;
+  max_lifetime_secs?: number;
 }
 
 export interface GetOrCreateSandboxResponseBody {
@@ -561,6 +571,8 @@ export interface DaemonStatusBody {
     pools: number;
     pool_warm_ready: number;
   };
+  /** Absent on daemons older than the sandbox limits; `null` = unlimited. */
+  limits?: { max_sandboxes: number | null; max_sandbox_lifetime_secs: number | null };
   tap_pool: { size: number; free: number; in_use?: number };
   /** Absent on daemons older than the tap/IP split. */
   ip_pool?: { size: number; free: number; held_by_snapshots: number };
@@ -577,6 +589,8 @@ export interface DaemonStatus {
   authEnabled: boolean;
   jailerEnabled: boolean;
   counts: { sandboxes: number; heldSnapshots: number; retiredCheckpoints: number; pools: number; poolWarmReady: number };
+  /** Operator limits in force; a field is absent when unlimited (and the whole object on older daemons). */
+  limits?: { maxSandboxes?: number; maxSandboxLifetimeSecs?: number };
   /** `inUse` is taps plugged into running sandboxes; absent on older daemons. */
   tapPool: { size: number; free: number; inUse?: number };
   /** Guest addresses; a held snapshot keeps its address but no tap. Absent on older daemons. */

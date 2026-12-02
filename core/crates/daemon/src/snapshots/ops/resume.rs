@@ -269,6 +269,7 @@ pub(crate) async fn resume_snapshot_by_id(
         // snapshotted memory image.
         mounts: snapshot.mounts,
         log_sessions: Default::default(),
+        lifetime_deadline: crate::sandbox::lifetime_deadline(state.config.max_sandbox_lifetime),
     };
     state.sandboxes.lock().unwrap().insert(new_id.clone(), sandbox);
 

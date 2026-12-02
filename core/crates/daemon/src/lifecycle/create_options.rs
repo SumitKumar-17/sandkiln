@@ -8,6 +8,7 @@
 use crate::http::routes::sandbox::{EgressModeRequest, EgressPolicyRequest, RateLimitRequest};
 use sandkiln_vmm::vm::{RateLimiter, TokenBucket};
 use std::collections::HashSet;
+use std::time::Duration;
 
 /// Resolves a per-request override against the configured default/
 /// ceiling. `None` → `default`. `0` or above `max` is rejected (`400`),
@@ -23,6 +24,21 @@ where
         Some(value) if value == T::default() => Err(format!("{field} must be greater than 0")),
         Some(value) if value > max => Err(format!("{field} {value} exceeds the configured maximum of {max}")),
         Some(value) => Ok(value),
+    }
+}
+
+/// Resolves a create request's `max_lifetime_secs` against the configured
+/// `max_sandbox_lifetime_secs`, which is both the default and the ceiling: a
+/// request may run shorter than the operator allows, never longer. `0` is
+/// rejected like the other overrides.
+pub(crate) fn resolve_max_lifetime(requested: Option<u64>, configured: Option<Duration>) -> Result<Option<Duration>, String> {
+    match (requested, configured) {
+        (None, configured) => Ok(configured),
+        (Some(0), _) => Err("max_lifetime_secs must be greater than 0".to_string()),
+        (Some(secs), Some(ceiling)) if secs > ceiling.as_secs() => {
+            Err(format!("max_lifetime_secs {secs} exceeds the configured maximum of {}", ceiling.as_secs()))
+        }
+        (Some(secs), _) => Ok(Some(Duration::from_secs(secs))),
     }
 }
 
@@ -109,6 +125,28 @@ mod tests {
             resolve_resource_override(Some(u32::MAX), 512u32, 16384u32, "mem_size_mib"),
             Err(format!("mem_size_mib {} exceeds the configured maximum of 16384", u32::MAX))
         );
+    }
+
+    #[test]
+    fn max_lifetime_defaults_to_the_configured_value() {
+        assert_eq!(resolve_max_lifetime(None, None), Ok(None));
+        assert_eq!(resolve_max_lifetime(None, Some(Duration::from_secs(600))), Ok(Some(Duration::from_secs(600))));
+    }
+
+    #[test]
+    fn max_lifetime_may_be_shorter_than_the_ceiling_but_not_longer() {
+        let ceiling = Some(Duration::from_secs(600));
+        assert_eq!(resolve_max_lifetime(Some(60), ceiling), Ok(Some(Duration::from_secs(60))));
+        assert_eq!(resolve_max_lifetime(Some(600), ceiling), Ok(Some(Duration::from_secs(600))));
+        let err = resolve_max_lifetime(Some(601), ceiling).unwrap_err();
+        assert!(err.contains("601") && err.contains("600"), "{err}");
+    }
+
+    #[test]
+    fn max_lifetime_is_free_when_no_ceiling_is_configured_and_zero_is_rejected() {
+        assert_eq!(resolve_max_lifetime(Some(86_400), None), Ok(Some(Duration::from_secs(86_400))));
+        assert!(resolve_max_lifetime(Some(0), None).is_err());
+        assert!(resolve_max_lifetime(Some(0), Some(Duration::from_secs(5))).is_err());
     }
 
     #[test]

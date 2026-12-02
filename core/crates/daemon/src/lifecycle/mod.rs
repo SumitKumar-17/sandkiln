@@ -5,6 +5,7 @@
 pub mod create;
 pub mod create_options;
 pub mod idle_reaper;
+pub mod lifetime_reaper;
 pub mod pool;
 pub mod pool_claim;
 pub mod pool_replenisher;

@@ -144,6 +144,7 @@ export class Sandbox {
     if (options.env !== undefined) requestBody.env = options.env;
     const egress = buildEgressRequestBody(options.egress);
     if (egress !== undefined) requestBody.egress = egress;
+    if (options.maxLifetimeSecs !== undefined) requestBody.max_lifetime_secs = options.maxLifetimeSecs;
 
     const body = await request<GetOrCreateSandboxResponseBody>({
       ...client,
@@ -580,5 +581,6 @@ function buildCreateSandboxRequestBody(options: CreateSandboxOptions): CreateSan
   if (options.env !== undefined) body.env = options.env;
   const egress = buildEgressRequestBody(options.egress);
   if (egress !== undefined) body.egress = egress;
+  if (options.maxLifetimeSecs !== undefined) body.max_lifetime_secs = options.maxLifetimeSecs;
   return Object.keys(body).length > 0 ? body : undefined;
 }

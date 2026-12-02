@@ -1,4 +1,4 @@
-import { SandkilnApiError } from "./errors.js";
+import { apiErrorFor } from "./errors.js";
 import type { ApiErrorBody } from "./types.js";
 
 export interface RequestOptions {
@@ -26,7 +26,7 @@ export async function request<T>(options: RequestOptions): Promise<T> {
 
   if (!response.ok) {
     const { message, body } = await readErrorBody(response);
-    throw new SandkilnApiError(response.status, message, body);
+    throw apiErrorFor(response.status, message, body);
   }
 
   if (response.status === 204) {

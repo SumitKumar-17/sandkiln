@@ -173,6 +173,7 @@ class Sandbox:
         egress_mode: str | None = None,
         egress_allow_cidrs: list[str] | None = None,
         egress_deny_cidrs: list[str] | None = None,
+        max_lifetime_secs: int | None = None,
     ) -> "Sandbox":
         """`name` is a caller-given identity, unique among live sandboxes
         and held snapshots at the moment it's claimed — the daemon rejects
@@ -217,7 +218,18 @@ class Sandbox:
         dedicated iptables chain per sandbox, deny always winning over
         allow on overlap. Gateway-bound traffic (DNS to the bridge's own
         IP) is structurally exempt from either mode. Persists through
-        `snapshot()`/`resume()`/`fork()`."""
+        `snapshot()`/`resume()`/`fork()`.
+
+        `max_lifetime_secs` is how long this sandbox may run before the
+        daemon destroys it (nothing is snapshotted; its history ends as
+        `lifetime_exceeded`). It defaults to the daemon's
+        `SANDKILN_MAX_SANDBOX_LIFETIME_SECS`, which is also the ceiling: a
+        larger value, or `0`, raises `SandkilnApiError` with status 400. The
+        span starts when the VM starts running, so a resumed sandbox gets
+        the daemon default again.
+
+        Raises `SandkilnSandboxLimitError` (status 429) when the daemon is
+        already running its `max_sandboxes`."""
         resolved_base_url = resolve_base_url(base_url)
         resolved_token = resolve_auth_token(auth_token)
         body: dict[str, object] = {}
@@ -241,6 +253,8 @@ class Sandbox:
         egress = _build_egress(egress_mode, egress_allow_cidrs, egress_deny_cidrs)
         if egress is not None:
             body["egress"] = egress
+        if max_lifetime_secs is not None:
+            body["max_lifetime_secs"] = max_lifetime_secs
         response = request(resolved_base_url, "POST", "/sandboxes", resolved_token, body or None)
         return cls(response["id"], resolved_base_url, resolved_token)
 
@@ -281,6 +295,7 @@ class Sandbox:
         egress_mode: str | None = None,
         egress_allow_cidrs: list[str] | None = None,
         egress_deny_cidrs: list[str] | None = None,
+        max_lifetime_secs: int | None = None,
     ) -> tuple["Sandbox", bool]:
         """Resolves `name` to a sandbox in one call, creating it if it
         doesn't exist yet: a live sandbox with this name is returned
@@ -317,6 +332,8 @@ class Sandbox:
         egress = _build_egress(egress_mode, egress_allow_cidrs, egress_deny_cidrs)
         if egress is not None:
             body["egress"] = egress
+        if max_lifetime_secs is not None:
+            body["max_lifetime_secs"] = max_lifetime_secs
         response = request(resolved_base_url, "POST", "/sandboxes/get-or-create", resolved_token, body)
         return cls(response["id"], resolved_base_url, resolved_token), response["created"]
 

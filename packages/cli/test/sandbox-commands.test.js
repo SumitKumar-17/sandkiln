@@ -40,8 +40,8 @@ function describe(name) {
 }
 
 const EXPECTED = [
-  ["create [options]", ["--name <name>", "--tag <key=value>", "--vcpu <count>", "--mem <mib>", "--image <id>", "--rate-bandwidth <bytes-per-sec>", "--rate-ops <ops-per-sec>", "--drive <id[:ro]>", "--env <key=value>", "--egress-mode <allow_all|deny_all>", "--allow-cidr <cidr>", "--deny-cidr <cidr>"]],
-  ["get-or-create [options]", ["--name <name>", "--tag <key=value>", "--vcpu <count>", "--mem <mib>", "--rate-bandwidth <bytes-per-sec>", "--rate-ops <ops-per-sec>", "--drive <id[:ro]>", "--env <key=value>", "--egress-mode <allow_all|deny_all>", "--allow-cidr <cidr>", "--deny-cidr <cidr>"]],
+  ["create [options]", ["--name <name>", "--tag <key=value>", "--vcpu <count>", "--mem <mib>", "--image <id>", "--rate-bandwidth <bytes-per-sec>", "--rate-ops <ops-per-sec>", "--drive <id[:ro]>", "--env <key=value>", "--egress-mode <allow_all|deny_all>", "--allow-cidr <cidr>", "--deny-cidr <cidr>", "--max-lifetime <seconds>"]],
+  ["get-or-create [options]", ["--name <name>", "--tag <key=value>", "--vcpu <count>", "--mem <mib>", "--rate-bandwidth <bytes-per-sec>", "--rate-ops <ops-per-sec>", "--drive <id[:ro]>", "--env <key=value>", "--egress-mode <allow_all|deny_all>", "--allow-cidr <cidr>", "--deny-cidr <cidr>", "--max-lifetime <seconds>"]],
   ["by-name [options] <name>", []],
   ["ls [options]", ["--tag <key=value>"]],
   ["rm [options] <id>", ["--destroy"]],

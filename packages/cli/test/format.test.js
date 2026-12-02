@@ -296,6 +296,18 @@ test("formatDirEntryList renders kind+mode, size, mtime, and name per line", () 
 
 import { formatStatus } from "../dist/format.js";
 
+test("formatStatus shows the sandbox and lifetime limits only when one is set", () => {
+  const base = {
+    version: "0.0.1", uptimeSecs: 1, authEnabled: true, jailerEnabled: false,
+    counts: { sandboxes: 3, heldSnapshots: 0, retiredCheckpoints: 0, pools: 0, poolWarmReady: 0 },
+    tapPool: { size: 32, free: 29 }, sandboxesCreatedTotal: 3, rootfsClones: { reflink: 3, copy: 0 }, disk: [], warnings: [],
+  };
+  assert.doesNotMatch(formatStatus(base), /limits/);
+  assert.doesNotMatch(formatStatus({ ...base, limits: {} }), /limits/);
+  assert.match(formatStatus({ ...base, limits: { maxSandboxes: 8 } }), /limits {6}3\/8 sandboxes, lifetime unlimited/);
+  assert.match(formatStatus({ ...base, limits: { maxSandboxLifetimeSecs: 3600 } }), /limits {6}sandboxes unlimited, lifetime 1h/);
+});
+
 test("formatStatus prints counts, disk and warnings", () => {
   const out = formatStatus({
     version: "0.0.1",
