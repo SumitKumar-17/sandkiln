@@ -4,15 +4,13 @@ Current reality and the reasoning behind it. Every milestone ends with
 something proven on real hardware, not just code that compiles. Detail,
 findings and numbers live in [`docs/`](docs/README.md).
 
-Last verified 2026-11-25 on the dev box (Intel i9-13900K, kernel 6.8,
-Firecracker v1.16.1), for the snapshot-take change on top of the 2026-11-24
-`main`: 455 Rust unit tests (one guest-agent test fails intermittently when the
-suite runs in parallel, unrelated to this change), clippy clean, and the live
-suite (`scripts/integration-test.sh`, 458 checks over 35 topics) passed 458 of
-458 on two full runs in a row against a daemon with `default_warm_count = 0`
-and `snapshot_dirty_tracking` on. `scripts/restart-test.sh` and
-`scripts/dev.sh examples-smoke` were not rerun for this change; their last
-passing run was on the 2026-11-24 `main`.
+Last verified 2026-12-02 on the dev box (Intel i9-13900K, kernel 6.8,
+Firecracker v1.18.0), for the Firecracker upgrade: unit tests passing, clippy
+clean, the live suite (`scripts/integration-test.sh`, 458 checks over 35
+topics) passed 458 of 458, `scripts/restart-test.sh` passed (including the new
+snapshot version refusal) and `scripts/dev.sh examples-smoke` passed 12 with
+one skipped (needs an S3 endpoint). Snapshots taken under v1.16.1 do not load
+under v1.18.0 ([finding 34](docs/findings.md)).
 
 Status key: **done** works end to end and is verified; **partial** works with
 a stated gap; **planned** not built.
@@ -64,7 +62,7 @@ In order, most load-bearing first. Detail per item: [feature plan](docs/design-n
    diff of the touched pages (done). About 280 ms of a take right after create
    is the guest settling wait (`MIN_GUEST_AGE_BEFORE_PAUSE`, a correctness guard
    that needs its own large resume sweep before it moves); a resumed sandbox is
-   still snapshotted in full; `sync_snapshot_files=false` needs Firecracker 1.17
+   still snapshotted in full; `sync_snapshot_files=false` needs Firecracker 1.17 (the box now runs 1.18.0; not yet evaluated)
    or later. See [snapshot take cost](docs/design-notes/snapshot-take-cost.md).
 2. **Make the init-mode image the default.** It reaches the first command in
    about 147 ms against about 232 ms with systemd. Mounts, auth, PID 1

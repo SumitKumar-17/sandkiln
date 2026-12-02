@@ -33,7 +33,9 @@ Install Firecracker and the jailer:
 scripts/host-setup/install-firecracker.sh ~/sandkiln-tools
 ```
 
-This downloads both into `~/sandkiln-tools/bin`. Pin a release other than the script's default with `FIRECRACKER_VERSION=v1.16.1 scripts/host-setup/install-firecracker.sh ~/sandkiln-tools`.
+This downloads both into `~/sandkiln-tools/bin` (default release v1.18.0) and checks the tarball against a SHA-256 pinned in the script before extracting it; a mismatch aborts the install. To use another release, give both the version and the digest from the release's `.tgz.sha256.txt` file: `FIRECRACKER_VERSION=v1.18.1 FIRECRACKER_SHA256=<digest> scripts/host-setup/install-firecracker.sh ~/sandkiln-tools`. A version with no digest is refused.
+
+A snapshot records the Firecracker release that wrote it, and the daemon refuses (`409`) to resume, fork or restore one under a different minor version, because Firecracker only guarantees snapshot compatibility within a minor release. After upgrading across minors, snapshots taken earlier stay on disk but must be restored with the binary that wrote them.
 
 You also need a guest kernel. The quickest source is Firecracker's public CI artifacts:
 

@@ -352,6 +352,7 @@ mod tests {
             archived_at: None,
             egress: None,
             env: HashMap::new(),
+            firecracker_version: None,
             parent_snapshot_id: None,
             mounts: vec![],
         }
@@ -375,6 +376,7 @@ mod tests {
             parent_snapshot_id: None,
             egress: None,
             env: HashMap::new(),
+            firecracker_version: None,
             mounts: vec![],
         }
     }

@@ -8,5 +8,6 @@ pub mod jailer;
 pub mod network;
 pub mod rootfs;
 pub mod tunnel;
+pub mod version;
 pub mod vm;
 pub mod vsock_client;

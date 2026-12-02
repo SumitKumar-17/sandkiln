@@ -98,6 +98,10 @@ pub struct Snapshot {
     /// **and** fork — no `egress`-style ownership asymmetry, this is
     /// plain data.
     pub env: HashMap<String, String>,
+    /// The Firecracker release that wrote `state.snap` (`vX.Y.Z`); `None` for a
+    /// snapshot taken before this was recorded. Checked before any restore
+    /// (`AppState::check_snapshot_version`).
+    pub firecracker_version: Option<String>,
 }
 
 /// On-disk mirror of a `Snapshot` (excluding `state.snap`/`mem.bin`, which
@@ -136,6 +140,8 @@ struct SnapshotMeta {
     mounts: Vec<Mount>,
     #[serde(default)]
     env: HashMap<String, String>,
+    #[serde(default)]
+    firecracker_version: Option<String>,
 }
 
 impl Snapshot {
@@ -163,6 +169,7 @@ impl Snapshot {
             parent_snapshot_id: self.parent_snapshot_id.clone(),
             mounts: self.mounts.clone(),
             env: self.env.clone(),
+            firecracker_version: self.firecracker_version.clone(),
         };
         let json = serde_json::to_vec_pretty(&meta).map_err(|e| io::Error::other(format!("serializing snapshot metadata: {e}")))?;
         write_atomically(&meta_path(dir), &json)
@@ -257,6 +264,7 @@ mod tests {
             archived_at: None,
             egress: None,
             env: HashMap::new(),
+            firecracker_version: None,
             parent_snapshot_id: None,
             mounts: vec![],
         };

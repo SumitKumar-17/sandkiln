@@ -188,6 +188,7 @@ pub(crate) async fn snapshot_and_stop(state: Arc<AppState>, id: String) -> Resul
         archived_at: None,
         egress,
         env,
+        firecracker_version: state.firecracker_version.clone(),
         // `None` for a cold-booted sandbox (root of its own lineage).
         // Deliberately `parent_snapshot_id`, not `source_snapshot_id` —
         // the latter is `None` on resume by design (see its own doc

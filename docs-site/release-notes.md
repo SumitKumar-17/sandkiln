@@ -15,6 +15,20 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Firecracker 1.18.0 and snapshot version records — 2026-12-02
+
+The pinned Firecracker moves from v1.16.1, inside the range of CVE-2026-122192, to v1.18.0. Evidence and the snapshot incompatibility found on the way: `docs/findings.md` finding 34.
+
+### Added
+- `install-firecracker.sh` verifies the release tarball against a pinned SHA-256 before extracting it. Another release needs `FIRECRACKER_VERSION` and `FIRECRACKER_SHA256`; a version without a digest is refused.
+- Snapshots (held and retired) record `firecracker_version` in `meta.json`. Resume, fork and history restore refuse with `409` when its `major.minor` differs from the running Firecracker's, naming both versions. A snapshot with no recorded version is attempted and a failed load carries a hint.
+- `sandkiln_vmm::version`: `query`, `parse`, `check_restore`.
+- `restart-test.sh` checks that the version is recorded and that a mismatched snapshot is refused and left in place.
+
+### Changed
+- Default Firecracker release v1.16.1 to v1.18.0.
+- Snapshots written by v1.16.1 cannot be restored by v1.18.0 (Firecracker reports `bitcode error`). Snapshots on a box that upgrades stay on disk but need the old binary to restore.
+
 ## Snapshot take: only the touched pages — 2026-11-25
 
 Taking a snapshot of a cold-booted sandbox writes the pages the guest touched instead of the whole memory file. Suite median for a create, one command and a snapshot: 1781 ms to 546 ms (60 takes each, alternated, pool off); p95 3380 ms to 775 ms. Evidence, levers weighed and not built: `docs/design-notes/snapshot-take-cost.md`.
