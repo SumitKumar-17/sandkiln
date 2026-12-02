@@ -47,6 +47,7 @@ from .sandbox import (
     SnapshotInfo,
     StopResult,
     _build_egress,
+    _preview_url,
     _build_rate_limit,
     _drive_attachment_to_dict,
     _mount_info_from_response,
@@ -303,14 +304,16 @@ class AsyncSandbox:
             return StopResult(kept=False, snapshot_id=None)
         return StopResult(kept=response["kept"], snapshot_id=response["snapshot_id"])
 
-    def preview_url(self, port: int, path: str = "/") -> str:
-        """Pure and network-free, like `Sandbox.preview_url` — not a
-        coroutine, since there's nothing to await."""
+    async def preview_url(self, port: int, path: str = "/", ttl_secs: int | None = None) -> str:
+        """Async counterpart to `Sandbox.preview_url`: a coroutine, since
+        it asks the daemon for a short-lived signed URL."""
         if isinstance(port, bool) or not isinstance(port, int) or port < 1 or port > 65535:
             raise ValueError(f"invalid preview port: {port}")
-        normalized_path = path if path.startswith("/") else f"/{path}"
-        suffix = f"?{urlencode({'token': self._auth_token})}" if self._auth_token else ""
-        return f"{self._base_url}/sandboxes/{self.id}/preview/{port}{normalized_path}{suffix}"
+        body: dict[str, object] = {"port": port}
+        if ttl_secs is not None:
+            body["ttl_secs"] = ttl_secs
+        response = await self._request("POST", f"/sandboxes/{self.id}/preview-url", body)
+        return _preview_url(self._base_url, self.id, port, path, response)
 
     async def tunnel(self, guest_port: int, local_port: int, local_host: str = "127.0.0.1") -> AsyncTunnelHandle:
         """Async counterpart to `Sandbox.tunnel` — see its doc comment for

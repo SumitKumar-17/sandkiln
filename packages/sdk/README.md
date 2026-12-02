@@ -90,9 +90,10 @@ separate namespaces for persistent drives and pre-warmed snapshot pools.
   returns a native `WebSocket` (Node.js ≥22 or a browser, no added
   dependency). `options.cols`/`options.rows` size the terminal once, at
   open time.
-- `sandbox.previewUrl(port, options?)` — the URL a browser can open
+- `await sandbox.previewUrl(port, options?)` — the URL a browser can open
   directly to reach a server listening on `port` inside this sandbox,
-  proxied through the daemon.
+  proxied through the daemon. Carries a short-lived signature
+  (`options.ttlSecs`, default 15 minutes), never the auth token.
 - `sandbox.tunnel(guestPort, options)` — the reverse of `previewUrl`:
   exposes a service running on **this machine** to code inside the
   sandbox. `options.localPort` (required), `options.localHost` (default

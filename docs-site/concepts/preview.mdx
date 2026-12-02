@@ -11,11 +11,13 @@ If a sandbox is running a dev server — or any HTTP server — on some port, th
 - Python: `sandbox.preview_url(port, path=)`
 - CLI: `kiln sandbox preview <id> <port> [--path <path>]`
 
-All three build the same thing: `GET/POST/... /sandboxes/:id/preview/:port[/path]`, **pure and network-free** like `attach` — nothing is created or awaited up front, the daemon proxies lazily on each request.
+All three build the same thing: `GET/POST/... /sandboxes/:id/preview/:port[/path]`, plus a signature when the daemon has auth enabled. Getting one takes a call to the daemon (`POST /sandboxes/:id/preview-url`), so in JS/TS `previewUrl()` is **async** (`await sandbox.previewUrl(3000)`), and Python's `preview_url()` is a coroutine on `AsyncSandbox`. The proxying itself is lazy, on each request. `ttlSecs` / `ttl_secs` / `--ttl` set how long the URL stays valid (default 900 seconds, at most 86400).
 
 ## Auth in a browser context
 
-If the client has an auth token configured, it's appended as a **`?token=` query parameter** rather than sent as a header — the caller of this URL is typically a browser tab or an `<iframe src=...>` embed, neither of which can attach an `Authorization` header on a plain navigation. The daemon's preview route accepts the token either way. See [Auth](/concepts/auth).
+The caller of a preview URL is typically a browser tab or an `<iframe src=...>` embed, neither of which can attach an `Authorization` header on a plain navigation, and the master token must not be put in a URL (it would land in proxy logs, browser history and `Referer` headers and open the whole API). So the URL carries a **signature** instead: `?sk_sig=<expiry>.<HMAC-SHA256>` over the sandbox id, the port and the expiry, keyed from the daemon's auth token. A leaked URL exposes one port of one sandbox until it expires, and cannot be used on any other route or for another port or sandbox. The daemon strips the parameter before the request reaches the guest, which never sees it. Programmatic callers can still send `Authorization: Bearer <token>`; the master token in `?token=` is rejected with `401`. With no auth token configured, the URL carries nothing.
+
+Rotating `SANDKILN_AUTH_TOKEN` invalidates every outstanding signed URL. See [Auth](/concepts/auth).
 
 ## What's not done yet
 

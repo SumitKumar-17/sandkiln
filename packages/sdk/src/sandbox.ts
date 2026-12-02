@@ -38,6 +38,8 @@ import type {
   MountOptions,
   MountResponseBody,
   PreviewUrlOptions,
+  PreviewUrlRequestBody,
+  PreviewUrlResponseBody,
   PtyOptions,
   RateLimitOptions,
   RateLimitRequestBody,
@@ -293,8 +295,8 @@ export class Sandbox {
    * method on this class that does, since a bidirectional stream needs a
    * different transport than `fetch`. `cols`/`rows` size the terminal
    * once at session start — no live resize yet (`docs/design-notes/preview.md`). Auth token goes as `?token=`, same
-   * reason as `previewUrl()` — neither runtime's `WebSocket` can set
-   * custom headers. */
+   * reason the preview route used to — neither runtime's `WebSocket` can set
+   * custom headers (a signed URL for the WebSocket routes is a follow-up). */
   pty(options: PtyOptions = {}): WebSocket {
     if (typeof WebSocket === "undefined") {
       throw new Error(
@@ -448,23 +450,29 @@ export class Sandbox {
   }
 
   /** URL a browser can open to reach a server listening on `port` inside
-   * this sandbox, proxied via `/sandboxes/:id/preview/:port`. Pure and
-   * network-free, like `attach` — the daemon proxies lazily per request.
-   * Auth token appends as `?token=`, not a header, since a browser
-   * tab/`<iframe>` can't set `Authorization` (daemon accepts either). */
-  previewUrl(port: number, options: PreviewUrlOptions = {}): string {
+   * this sandbox, proxied via `/sandboxes/:id/preview/:port`. Asks the daemon
+   * for a short-lived signature (`POST /sandboxes/:id/preview-url`) bound to this
+   * sandbox and port and puts it in the URL as `?sk_sig=`: a browser tab or
+   * `<iframe>` cannot set `Authorization`, and the master token must not be put
+   * in a URL. The signature expires after `options.ttlSecs` (default 15 minutes,
+   * at most 24 hours), so open the URL soon or mint another. With no daemon auth
+   * the URL carries nothing. */
+  async previewUrl(port: number, options: PreviewUrlOptions = {}): Promise<string> {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       throw new RangeError(`invalid preview port: ${port}`);
     }
     const rawPath = options.path ?? "/";
     const path = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
 
-    const query = new URLSearchParams();
-    if (this.client.authToken !== undefined) {
-      query.set("token", this.client.authToken);
-    }
-    const suffix = query.size > 0 ? `?${query.toString()}` : "";
-
+    const requestBody: PreviewUrlRequestBody = { port };
+    if (options.ttlSecs !== undefined) requestBody.ttl_secs = options.ttlSecs;
+    const body = await request<PreviewUrlResponseBody>({
+      ...this.client,
+      method: "POST",
+      path: `/sandboxes/${encodeURIComponent(this.id)}/preview-url`,
+      body: requestBody,
+    });
+    const suffix = body.signature ? `?sk_sig=${encodeURIComponent(body.signature)}` : "";
     return `${this.client.baseUrl}/sandboxes/${encodeURIComponent(this.id)}/preview/${port}${path}${suffix}`;
   }
 

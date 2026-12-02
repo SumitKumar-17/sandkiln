@@ -119,6 +119,13 @@ def _mount_info_from_response(response: dict[str, object]) -> MountInfo:
     )
 
 
+def _preview_url(base_url: str, sandbox_id: str, port: int, path: str, response: dict) -> str:
+    normalized_path = path if path.startswith("/") else f"/{path}"
+    signature = response.get("signature")
+    suffix = f"?{urlencode({'sk_sig': signature})}" if signature else ""
+    return f"{base_url}/sandboxes/{sandbox_id}/preview/{port}{normalized_path}{suffix}"
+
+
 def _build_rate_limit(bandwidth_bytes_per_sec: int | None, ops_per_sec: int | None) -> dict[str, int] | None:
     """`None` when the caller didn't set either sub-field — only includes
     the ones actually set, mirroring the daemon's own per-field
@@ -529,25 +536,27 @@ class Sandbox:
             return StopResult(kept=False, snapshot_id=None)
         return StopResult(kept=response["kept"], snapshot_id=response["snapshot_id"])
 
-    def preview_url(self, port: int, path: str = "/") -> str:
+    def preview_url(self, port: int, path: str = "/", ttl_secs: int | None = None) -> str:
         """URL a browser can open directly to reach a server listening on
         `port` inside this sandbox, proxied through the daemon's
-        `/sandboxes/:id/preview/:port` route. Pure and network-free, like
-        `attach` — the daemon proxies lazily on each request, so there's
-        nothing to create or await up front.
+        `/sandboxes/:id/preview/:port` route.
 
-        If this sandbox's client has an auth token configured, it's
-        appended as a `?token=` query parameter rather than sent as a
-        header: the caller of this URL is typically a browser tab or an
-        `<iframe src=...>` embed, neither of which can attach an
-        `Authorization` header, and the daemon's preview route accepts the
-        token either way.
+        Asks the daemon for a short-lived signature
+        (`POST /sandboxes/:id/preview-url`) bound to this sandbox and port
+        and puts it in the URL as `?sk_sig=`: the caller of this URL is
+        typically a browser tab or an `<iframe src=...>` embed, neither of
+        which can attach an `Authorization` header, and the master token
+        must not be put in a URL. The signature expires after `ttl_secs`
+        (default 15 minutes, at most 24 hours), so open the URL soon or call
+        this again. With no daemon auth the URL carries nothing.
         """
         if isinstance(port, bool) or not isinstance(port, int) or port < 1 or port > 65535:
             raise ValueError(f"invalid preview port: {port}")
-        normalized_path = path if path.startswith("/") else f"/{path}"
-        suffix = f"?{urlencode({'token': self._auth_token})}" if self._auth_token else ""
-        return f"{self._base_url}/sandboxes/{self.id}/preview/{port}{normalized_path}{suffix}"
+        body: dict[str, object] = {"port": port}
+        if ttl_secs is not None:
+            body["ttl_secs"] = ttl_secs
+        response = self._request("POST", f"/sandboxes/{self.id}/preview-url", body)
+        return _preview_url(self._base_url, self.id, port, path, response)
 
     def tunnel(self, guest_port: int, local_port: int, local_host: str = "127.0.0.1") -> TunnelHandle:
         """Opens a local tunnel: code running inside this sandbox connects

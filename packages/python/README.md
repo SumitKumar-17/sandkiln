@@ -87,9 +87,10 @@ sandbox.stop()
   `sandbox.list_dir(path)` (returns `list[DirEntry]` with real
   `is_dir`/`is_symlink`/`size`/`mode`/`mtime` metadata) — the full
   filesystem operation set.
-- `sandbox.preview_url(port, path="/")` — the URL a browser can open
+- `sandbox.preview_url(port, path="/", ttl_secs=None)` — the URL a browser can open
   directly to reach a server listening on `port` inside this sandbox,
-  proxied through the daemon.
+  proxied through the daemon. Carries a short-lived signature (default 15
+  minutes), never the auth token; `AsyncSandbox.preview_url` is a coroutine.
 - `sandbox.tunnel(guest_port, local_port, local_host="127.0.0.1")` — the
   reverse of `preview_url`: exposes a service running on **this
   machine** to code inside the sandbox. Returns a `TunnelHandle` with

@@ -82,11 +82,11 @@ for info in ci_sandboxes:
 ```python
 sandbox = Sandbox.create()
 sandbox.run_command("sh", ["-c", "npm run dev &"])  # background the dev server
-url = sandbox.preview_url(3000, path="/health")
+url = sandbox.preview_url(3000, path="/health")  # asks the daemon for a signed URL
 print(url)  # open this in a browser, or request it yourself
 ```
 
-- **`sandbox.preview_url(port, path="/")`** — the URL a browser can open to reach a server listening on `port` inside the sandbox.
+- **`sandbox.preview_url(port, path="/", ttl_secs=None)`** — the URL a browser can open to reach a server listening on `port` inside the sandbox. It asks the daemon for a short-lived signature bound to this sandbox and port and puts it in the URL as `?sk_sig=` (the auth token itself never goes in a URL); `ttl_secs` defaults to 900 and is at most 86400. `AsyncSandbox.preview_url` is a coroutine. Previously it made no request.
 
 ### Local tunnel
 

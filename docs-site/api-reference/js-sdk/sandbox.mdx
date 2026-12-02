@@ -87,11 +87,11 @@ for (const info of ciSandboxes) {
 ```ts
 const sandbox = await Sandbox.create();
 await sandbox.runCommand("sh", ["-c", "npm run dev &"]); // background the dev server
-const url = sandbox.previewUrl(3000, { path: "/health" });
+const url = await sandbox.previewUrl(3000, { path: "/health" });
 console.log(url); // open this in a browser, or fetch() it yourself
 ```
 
-- **`sandbox.previewUrl(port, options?)`** — the URL a browser can open to reach a server listening on `port` inside the sandbox.
+- **`await sandbox.previewUrl(port, options?)`** — the URL a browser can open to reach a server listening on `port` inside the sandbox. Async: it asks the daemon for a short-lived signature bound to this sandbox and port and puts it in the URL as `?sk_sig=` (the auth token itself never goes in a URL). `options.path` (default `/`), `options.ttlSecs` (default 900, at most 86400). Returns a plain URL when the daemon has no auth. Previously synchronous.
 
 ### Local tunnel
 
