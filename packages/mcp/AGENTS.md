@@ -31,17 +31,18 @@ shaping and session cleanup, never daemon logic. New behavior goes in
   `decodeFile` (text or base64, bounded). Everything returned to the model
   goes through these.
 - **`src/exec-timeout.ts`** — `execTimeoutFailure`: a `SandkilnExecTimeoutError` (the command was killed in the guest at its limit) as a `timeout` tool error carrying the bounded partial output.
+- **`src/exec-logs.ts`** — `collectLogs`: bounded read of a background session's log WebSocket (replay, then wait up to `waitMs` or the exit notice, byte cap), pure over a minimal socket interface; `parseExitNotice`.
 - **`src/resources.ts`** — `sandkiln://sandboxes`, `sandkiln://status`.
 - **`src/tools/register.ts`** — `defineTool` (success and `isError` shaping,
   the only place errors are converted), `ToolContext`, `attach`.
-- **`src/tools/{sandboxes,exec,files,snapshots,status}.ts`** — one file per
+- **`src/tools/{sandboxes,exec,exec-stream,files,snapshots,status}.ts`** — one file per
   tool group; each tool is schema, description, annotations and a short handler.
 
 ## Testing
 
 `node:test`, no added dependency. `tsup` builds the pure helpers as their own
 banner-less entries (`dist/config.js`, `truncate.js`, `errors.js`,
-`session.js`, `exec-timeout.js`) so tests import them without starting the stdio
+`session.js`, `exec-timeout.js`, `exec-logs.js`) so tests import them without starting the stdio
 server, which `index.ts` does as a side effect. Add a new pure helper to
 `tsup.config.ts`' second entry list. `npm test -w sandkiln-mcp` builds first.
 
@@ -71,5 +72,6 @@ npm run test -w sandkiln-mcp
 - `sandbox_exec`'s timeout is the daemon's per-request `timeout_secs`: the guest
   kills the command's process group, so a timeout leaves nothing running. There
   is no client-side timer any more.
+- Background-command tools (`exec-stream.ts`) mirror the SDK's exec-stream methods. `sandbox_exec_logs` replays the whole history on every call (the daemon's log socket has no offset), reads over the global `WebSocket` (Node 22+; the tool reports a clear error otherwise) and verifies the session exists first so a bad id is `not_found`. Live PTY resize is deliberately not a tool: there is no interactive terminal in an MCP call.
 - A `SIGKILL` of the server cannot clean up; that is documented, not fixable here.
 - Not yet wired to a publish workflow (no `publish-mcp.yml`); CI builds and tests it.
