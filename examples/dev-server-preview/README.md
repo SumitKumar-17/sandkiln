@@ -47,6 +47,7 @@ Then open the printed URL in a browser.
   `http://127.0.0.1:7777`. This also has to be the URL the printed
   preview link resolves to, since a browser hits the daemon directly.
 - `SANDKILN_AUTH_TOKEN` — auth token, only needed if the daemon was
-  started with one. When set, `previewUrl()` appends it to the printed
-  link as a `?token=` query parameter automatically, since a browser
-  navigating to the link can't attach an `Authorization` header.
+  started with one. When set, `previewUrl()` gets a short-lived signature from the daemon
+  and puts it in the printed link as `?sk_sig=` (15 minutes by default),
+  since a browser navigating to the link can't attach an `Authorization`
+  header and the token itself must not go in a URL.

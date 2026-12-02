@@ -1,10 +1,11 @@
 //! The HTTP surface: one router assembled from the per-resource modules in
 //! `routes`, with the auth layer chosen per route group (bearer token for
-//! the REST API, a `?token=` fallback for browser-reachable preview and
-//! WebSocket routes) and request-id correlation outermost.
+//! the REST API, signed short-lived URLs for browser-reachable preview, a
+//! `?token=` fallback for the WebSocket routes) and request-id correlation outermost.
 
 pub mod auth;
 pub mod error;
+pub mod preview_signature;
 pub mod request_id;
 pub mod routes;
 
@@ -24,6 +25,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/sandboxes/by-name/:name", get(routes::sandbox_name::get_sandbox_by_name))
         .route("/sandboxes/:id", delete(routes::sandbox::stop_sandbox))
         .route("/sandboxes/:id/exec", post(routes::exec::exec))
+        .route("/sandboxes/:id/preview-url", post(routes::preview_url::create_preview_url))
         .route("/sandboxes/:id/read-file", post(routes::exec::read_file))
         .route("/sandboxes/:id/write-file", post(routes::exec::write_file))
         .route("/sandboxes/:id/chmod", post(routes::fs::chmod))
@@ -72,10 +74,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .merge(routes::snapshot_history::router())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth::require_bearer_token));
 
-    // Its own router, guarded by `auth::require_preview_token` rather than
-    // `auth::require_bearer_token` — see that middleware's doc comment for
-    // why a preview URL needs different auth handling than the rest of the
-    // `/sandboxes*` API.
+    // Its own router, guarded by `auth::require_preview_access` rather than
+    // `auth::require_bearer_token` — a browser opening a preview URL cannot
+    // send an `Authorization` header, so it carries a short-lived signature
+    // (`preview_signature`) instead of the master token.
     let preview_routes = Router::new()
         .route("/sandboxes/:id/preview/:port", any(routes::preview::preview_root))
         // `*path` only matches when there's at least one character after
@@ -86,7 +88,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         // preview request with the SDKs' own default path 404'd.
         .route("/sandboxes/:id/preview/:port/", any(routes::preview::preview_root))
         .route("/sandboxes/:id/preview/:port/*path", any(routes::preview::preview_path))
-        .route_layer(middleware::from_fn_with_state(state.clone(), auth::require_preview_token));
+        .route_layer(middleware::from_fn_with_state(state.clone(), auth::require_preview_access));
 
     Router::new()
         .route("/healthz", get(|| async { "ok" }))

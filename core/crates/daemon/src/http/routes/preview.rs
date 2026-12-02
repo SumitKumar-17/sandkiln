@@ -6,14 +6,14 @@
 //! reached from a normal browser.
 //!
 //! Not wrapped in `auth::require_bearer_token` like the rest of
-//! `/sandboxes*` — see `auth::require_preview_token` for why (in short: a
+//! `/sandboxes*` — see `auth::require_preview_access` for why (in short: a
 //! browser navigating straight to this URL, or embedding it in an
-//! `<iframe>`, can't attach an `Authorization` header, so this route's own
-//! auth middleware also accepts the token as a `?token=` query parameter).
-//! That token, and the daemon's own `Authorization` header, are exactly
-//! the two things `request_headers_to_forward` strips before anything
-//! reaches the guest — the guest is running untrusted/AI-generated code
-//! and must never see this API's credential.
+//! `<iframe>`, can't attach an `Authorization` header, so it carries a
+//! short-lived signature in `?sk_sig=`, see `http::preview_signature`).
+//! That signature, and the daemon's own `Authorization` header, are exactly
+//! the two things stripped before anything reaches the guest — the guest is
+//! running untrusted/AI-generated code and must never see this API's
+//! credential.
 
 use crate::http::error::AppError;
 use crate::state::AppState;
@@ -97,7 +97,7 @@ async fn proxy(
     };
 
     let (parts, body) = req.into_parts();
-    let query = strip_token_param(parts.uri.query().unwrap_or(""));
+    let query = strip_signature_param(parts.uri.query().unwrap_or(""));
     let target = build_target_uri(guest_ip, port, &tail_path, query.as_deref())
         .map_err(|e| AppError::BadRequest(format!("could not build preview target for {id}: {e}")))?;
 
@@ -136,7 +136,7 @@ fn is_hop_by_hop(name: &HeaderName) -> bool {
 /// generic hop-by-hop set: `host` is dropped so the outgoing request gets
 /// one derived from the actual proxy target instead of the daemon's own
 /// hostname, and `authorization` is dropped unconditionally — it may carry
-/// this API's own `SANDKILN_AUTH_TOKEN` (see `auth::require_preview_token`),
+/// this API's own `SANDKILN_AUTH_TOKEN` (see `auth::require_preview_access`),
 /// which must never reach the sandboxed guest process.
 fn request_headers_to_forward(original: &HeaderMap) -> HeaderMap {
     original
@@ -176,12 +176,10 @@ fn build_target_uri(
     uri_string.parse()
 }
 
-/// The reserved query parameter a preview URL carries this API's auth
-/// token in, for callers (a browser navigating directly) that can't set an
-/// `Authorization` header. Reserved because it's stripped before the
-/// request ever reaches the guest — see `request_headers_to_forward`'s doc
-/// comment for why forwarding it would be a real credential leak, and this
-/// is the query-string half of the same concern.
+/// The query parameter the WebSocket routes (PTY, logs, tunnel) still take this
+/// API's auth token in, since neither a browser's nor Node's `WebSocket` can
+/// set an `Authorization` header (`auth::require_preview_token`). The preview
+/// route no longer accepts it: it takes a signed URL instead.
 pub(crate) const TOKEN_QUERY_PARAM: &str = "token";
 
 /// Finds the reserved `token` query parameter's raw value, if present.
@@ -190,18 +188,20 @@ pub(crate) const TOKEN_QUERY_PARAM: &str = "token";
 /// characters, so a raw byte comparison against the configured token is
 /// both correct for the expected case and avoids round-tripping the rest
 /// of the query string through a decode/re-encode that could change bytes
-/// a dev server depends on (see `strip_token_param`).
+/// a dev server depends on (see `strip_signature_param`).
 pub(crate) fn find_token_param(query: &str) -> Option<&str> {
     query_segments(query).find_map(|segment| raw_param_value(segment, TOKEN_QUERY_PARAM))
 }
 
-/// Removes the reserved `token` parameter from a raw query string,
-/// returning `None` if nothing is left. Operates on raw, still
-/// percent-encoded segments and rejoins them as-is, rather than
-/// decoding/re-encoding the whole query string, so every other parameter's
-/// exact original bytes reach the guest unchanged.
-fn strip_token_param(query: &str) -> Option<String> {
-    let remaining: Vec<&str> = query_segments(query).filter(|segment| raw_param_value(segment, TOKEN_QUERY_PARAM).is_none()).collect();
+/// Removes the reserved `sk_sig` signature parameter from a raw query string,
+/// returning `None` if nothing is left: the guest runs untrusted code and
+/// must not see it. Operates on raw, still percent-encoded segments and
+/// rejoins them as-is, rather than decoding/re-encoding the whole query
+/// string, so every other parameter's exact original bytes (including a
+/// `token` of the dev server's own) reach the guest unchanged.
+fn strip_signature_param(query: &str) -> Option<String> {
+    let key = crate::http::preview_signature::SIGNATURE_QUERY_PARAM;
+    let remaining: Vec<&str> = query_segments(query).filter(|segment| raw_param_value(segment, key).is_none()).collect();
     if remaining.is_empty() {
         None
     } else {
@@ -283,23 +283,33 @@ mod tests {
     }
 
     #[test]
-    fn strip_token_param_removes_only_the_token_param() {
-        assert_eq!(strip_token_param("a=1&token=secret&b=2"), Some("a=1&b=2".to_string()));
+    fn strip_signature_param_removes_only_the_signature() {
+        assert_eq!(strip_signature_param("a=1&sk_sig=12.ab&b=2"), Some("a=1&b=2".to_string()));
     }
 
     #[test]
-    fn strip_token_param_leaving_nothing_is_none() {
-        assert_eq!(strip_token_param("token=secret"), None);
+    fn strip_signature_param_leaving_nothing_is_none() {
+        assert_eq!(strip_signature_param("sk_sig=12.ab"), None);
     }
 
     #[test]
-    fn strip_token_param_no_token_present_is_unchanged() {
-        assert_eq!(strip_token_param("a=1&b=2"), Some("a=1&b=2".to_string()));
+    fn strip_signature_param_no_signature_present_is_unchanged() {
+        assert_eq!(strip_signature_param("a=1&b=2"), Some("a=1&b=2".to_string()));
     }
 
     #[test]
-    fn strip_token_param_empty_query_is_none() {
-        assert_eq!(strip_token_param(""), None);
+    fn strip_signature_param_empty_query_is_none() {
+        assert_eq!(strip_signature_param(""), None);
+    }
+
+    #[test]
+    fn a_token_parameter_is_the_dev_servers_own_and_is_forwarded() {
+        assert_eq!(strip_signature_param("token=abc&sk_sig=12.ab"), Some("token=abc".to_string()));
+    }
+
+    #[test]
+    fn strip_signature_param_does_not_match_a_longer_key() {
+        assert_eq!(strip_signature_param("sk_sigx=1"), Some("sk_sigx=1".to_string()));
     }
 
     #[test]

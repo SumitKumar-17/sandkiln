@@ -11,6 +11,7 @@ pub mod metrics;
 pub mod mounts;
 pub mod pool;
 pub mod preview;
+pub mod preview_url;
 pub mod pty;
 pub mod sandbox;
 pub mod sandbox_name;

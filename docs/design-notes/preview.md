@@ -5,9 +5,20 @@
 `ANY /sandboxes/:id/preview/:port[/path]` proxies a full HTTP request to a
 server on that port inside the sandbox over the bridge. SDKs:
 `Sandbox.previewUrl()`/`preview_url()`; CLI: `kiln sandbox preview`;
-reference: `examples/dev-server-preview`. Preview routes accept the auth
-token as `?token=` since the caller is usually a browser tab or iframe that
-cannot set headers. Live-verified with a real `python3 -m http.server`, the
+reference: `examples/dev-server-preview`. The caller is usually a browser tab
+or iframe that cannot set headers, so a preview URL carries a short-lived
+signature (`?sk_sig=`, HMAC-SHA256 over sandbox id, port and expiry, key derived
+from the auth token, minted by `POST /sandboxes/:id/preview-url`) instead of the
+master token, which used to go in the URL and so into proxy logs, browser
+history and referrers. It was replaced, not kept alongside, so a leaked
+URL exposes one port of one sandbox for at most its ttl (default 15 minutes,
+max 24 hours); the daemon strips it before the guest sees the request, and
+rotating the token invalidates all of them. A consequence: `previewUrl()` is
+async in JS/TS and needs a round trip. Sub-resource requests a page makes
+without the query (relative links) are not authenticated, as before; a cookie
+set on the first signed hit would fix that and is not built. The PTY, log and
+tunnel WebSocket routes still take `?token=`; signed URLs for them are the
+follow-up. Live-verified with a real `python3 -m http.server`, the
 502/404/401 paths, and previewing a sandbox forked from a snapshot (which
 borrows its network lease). WebSocket proxying (dev-server HMR) is scoped
 out: plain HTTP only.
@@ -53,8 +64,8 @@ Not in the Python SDK.
   session, disconnect without exiting the shell, `exec` a `ps` check
   confirming nothing orphaned survives; via `scripts/lib/pty-check.mjs`,
   since the rest of the harness is bash+curl).
-- Auth: `?token=` accepted, as neither browsers nor Node's `WebSocket` can
-  set headers.
+- Auth: `?token=` accepted (the master token, a known gap), as neither
+  browsers nor Node's `WebSocket` can set headers.
 - Cap: `MAX_PTY_SESSIONS_PER_SANDBOX = 64`, daemon-side.
 - No live resize: `cols`/`rows` apply once at open via `PtyHandshake`. A
   resize needs a control-message side channel over the same WebSocket.

@@ -28,8 +28,9 @@ implements logic the daemon doesn't already have; new behavior goes in
   one live fork per snapshot — see daemon's `snapshots/ops/fork.rs`).
   `getOrCreate` returns `{ sandbox, created }`. `stop()` returns
   `{ kept, snapshotId }` (daemon preserves by default; `{ keep: false }`
-  for the old destroy behavior). `previewUrl` is pure/network-free,
-  appends the auth token as `?token=` (browser tab/`<iframe>` caller).
+  for the old destroy behavior). `previewUrl` is async: it POSTs
+  `/sandboxes/:id/preview-url` and appends the returned short-lived signature as
+  `?sk_sig=` (browser tab/`<iframe>` caller); never the auth token.
   `CreateSandboxOptions.imageId` boots from a registered image.
 - **`image.ts` / `drive.ts` / `pool.ts`** — static namespaces
   (`register|create`/`list`/`delete`), no instance behavior. `image.ts`

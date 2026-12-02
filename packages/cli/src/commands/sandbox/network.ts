@@ -36,12 +36,13 @@ export function registerTunnel(sandbox: Command): void {
 export function registerPreview(sandbox: Command): void {
   sandbox
     .command("preview <id> <port>")
-    .description("Print the URL to reach a server listening on <port> inside a sandbox, proxied through the daemon.")
+    .description("Print a short-lived URL to reach a server listening on <port> inside a sandbox, proxied through the daemon.")
     .option("--path <path>", "path within the sandbox's server to preview", "/")
-    .action(async function (this: Command, id: string, port: string, opts: { path: string }) {
+    .option("--ttl <seconds>", "how long the URL stays valid (default 900, at most 86400)", parsePositiveInt("--ttl"))
+    .action(async function (this: Command, id: string, port: string, opts: { path: string; ttl?: number }) {
       const { baseUrl, token } = clientOptions(this);
       try {
-        const url = attachSandbox(id, baseUrl, token).previewUrl(Number(port), { path: opts.path });
+        const url = await attachSandbox(id, baseUrl, token).previewUrl(Number(port), { path: opts.path, ttlSecs: opts.ttl });
         process.stdout.write(`${url}\n`);
       } catch (error) {
         await handleApiError(error);

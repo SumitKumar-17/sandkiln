@@ -308,6 +308,20 @@ export interface PreviewUrlOptions {
   /** Path within the guest's server to preview, e.g. `/api/health`.
    * Defaults to `/`. A value with no leading slash gets one added. */
   path?: string;
+  /** Seconds the URL's signature stays valid. Default 900 (15 minutes), at
+   * most 86400; `0` or more is rejected with 400. */
+  ttlSecs?: number;
+}
+
+export interface PreviewUrlRequestBody {
+  port: number;
+  ttl_secs?: number;
+}
+
+export interface PreviewUrlResponseBody {
+  /** `null` when the daemon runs without an auth token. */
+  signature: string | null;
+  expires_at_unix: number | null;
 }
 
 export interface ApiErrorBody {

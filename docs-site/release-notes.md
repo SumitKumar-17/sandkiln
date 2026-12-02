@@ -15,6 +15,20 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Signed preview URLs — 2026-12-02
+
+The preview route accepted the master API token as `?token=`, which put a credential that opens the whole API into proxy logs, browser history and referrers.
+
+### Added
+- `POST /sandboxes/:id/preview-url` (`{port, ttl_secs?}`) returns a signature, valid for 15 minutes by default and at most 24 hours, bound to one sandbox and one port: HMAC-SHA256 over the sandbox id, port and expiry, keyed from the auth token (nothing stored; rotating the token invalidates all of them). The preview route accepts it as `?sk_sig=`; the daemon strips it before the guest sees the request.
+- JS/TS `previewUrl(port, { path, ttlSecs })`, Python `preview_url(port, path, ttl_secs)`, CLI `kiln sandbox preview --ttl`.
+- Dependencies `hmac` and `sha2` in the daemon.
+
+### Changed
+- **Breaking:** the preview route no longer accepts the master token as `?token=` (`401`); the header still works. A `token` query parameter is now the dev server's own and is forwarded to it.
+- **Breaking:** JS/TS `Sandbox.previewUrl()` returns a `Promise<string>`; `AsyncSandbox.preview_url()` is a coroutine. The sync Python `preview_url()` now makes a request. Clients that built `?token=` URLs themselves must use the new endpoint.
+- Not changed: the PTY, exec-stream log and tunnel WebSocket routes still take `?token=`.
+
 ## Sandbox limits — 2026-12-02
 
 A daemon had no ceiling on how many sandboxes ran or for how long (the tap pool was the only bound).

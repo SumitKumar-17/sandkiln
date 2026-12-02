@@ -65,7 +65,9 @@ validation and response shaping; the lifecycle logic lives in `lifecycle/` and
   access).
 - **`http/auth.rs`** — bearer-token middleware (constant-time comparison),
   no-op if `auth_token` is unset; `require_preview_token` also accepts `?token=`
-  for browser-opened preview/WebSocket URLs.
+  for the WebSocket routes; `require_preview_access` guards preview (bearer or a
+  signed `?sk_sig=`, `preview_signature.rs`: HMAC-SHA256 over sandbox id, port,
+  expiry, key derived from the auth token). `routes/preview_url.rs` mints it.
 - **`storage.rs`** — the daemon's on-disk layout (`state_dir`, `rootfs_dir`),
   process-global because snapshot path helpers have no `Config` in hand; plus
   `OwnedFile`, the scope guard that deletes a rootfs clone on any early return
@@ -291,10 +293,8 @@ compiled and passed clippy but was wrong).
   `http/routes/*.rs` file: a shared file is a merge-conflict point for parallel agents.
 - The sandbox map lock is `std::sync::Mutex`: never `.await` while holding it.
   VM-touching routes do slow I/O, so run them in `spawn_blocking`.
-- `/preview` isn't behind the normal bearer middleware — it accepts
-  `?token=` because a browser tab/`<iframe>` can't set a header. Still
-  gated behind `SANDKILN_AUTH_TOKEN` when one's configured. Accepted
-  tradeoff: a handed-out preview link is a bearer credential in URL form.
+- `/preview` isn't behind the normal bearer middleware: a browser tab can't set a
+  header, so it takes a short-lived signed `?sk_sig=`, never the master token.
 - WebSocket proxying (dev-server HMR) is out of scope for `/preview`: an
   `Upgrade` request just has its headers stripped. Real support needs the daemon
   to hijack both connections and pump bytes, a deliberate follow-up.

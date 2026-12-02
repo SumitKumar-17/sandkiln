@@ -38,7 +38,7 @@ async function main() {
       `python3 ${SERVER_SCRIPT_PATH} </dev/null >/tmp/dev-server.log 2>&1 & sleep 1`,
     ]);
 
-    const url = sandbox.previewUrl(PORT);
+    const url = await sandbox.previewUrl(PORT);
     console.log(`Dev server running inside the sandbox. Preview it at:\n\n  ${url}\n`);
     console.log("Press Ctrl+C to stop the sandbox and exit.");
 

@@ -35,6 +35,11 @@ libc = "0.2"
 # needs the same encoding done here instead. Same crate/API
 # `sandkiln-guest-agent` already uses for the decode side.
 base64 = "0.22"
+# HMAC-SHA256 for signed preview URLs (`http/preview_signature.rs`). RustCrypto's
+# audited implementations; hand-rolling the MAC or its constant-time compare
+# would be the one place in this crate worth not doing so.
+hmac = "0.12"
+sha2 = "0.10"
 # Already implicit in the dependency tree via axum 0.7 (which is built on
 # hyper 1.x); these just turn on the client side of what's already there
 # for the /preview reverse proxy, rather than pulling in a whole separate

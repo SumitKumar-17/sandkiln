@@ -47,7 +47,7 @@ This is a binary crate with no library target, so there is no Rust API to export
 | Images | `POST/GET /images`, `DELETE /images/:id` | bearer token |
 | Pools | `POST/GET /pools`, `DELETE /pools/:id` | bearer token |
 | Snapshots | `POST /sandboxes/:id/snapshot`, `GET /snapshots`, `POST /snapshots/:id/resume`, `POST /snapshots/:id/fork`, `DELETE /snapshots/:id`, `GET /snapshots/history`, `POST /snapshots/history/:id/restore`, `DELETE /snapshots/history/:id` | bearer token |
-| Preview | `ANY /sandboxes/:id/preview/:port` and subpaths | bearer header or `?token=` |
+| Preview | `ANY /sandboxes/:id/preview/:port` and subpaths | bearer header or a signed `?sk_sig=` |
 | WebSocket | `GET /sandboxes/:id/pty`, `.../exec-stream/:session_id/logs`, `.../tunnel/:tunnel_id/ws` | bearer header or `?token=` |
 
 The second guard (`require_preview_token`, `http/auth.rs:53`) exists because a browser tab, an `<iframe>`, and every runtime's native `WebSocket` constructor cannot set an `Authorization` header. A preview URL is therefore a bearer credential in URL form, an accepted and documented tradeoff. When `auth_token` is unset (the `SANDKILN_AUTH_TOKEN` variable or the `auth_token` key in `sandkiln.toml`), both guards are no-ops and `main` logs a warning that the API is unauthenticated.

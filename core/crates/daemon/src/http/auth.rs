@@ -1,9 +1,12 @@
 use crate::state::AppState;
-use axum::extract::State;
+use crate::http::preview_signature::{self, SIGNATURE_QUERY_PARAM};
+use axum::extract::{Path, State};
 use axum::http::{header, Request, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// No-op when `auth_token` is unset (local dev). Otherwise requires
 /// `Authorization: Bearer <token>` matching it exactly.
@@ -43,7 +46,53 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
     diff == 0
 }
 
-/// Guards `/sandboxes/:id/preview/*` — deliberately not `require_bearer_token`
+/// Guards `/sandboxes/:id/preview/*`. A preview URL is opened directly by a
+/// browser (a tab, or an `<iframe>`), which cannot attach an `Authorization`
+/// header, so besides the bearer header (programmatic callers) it accepts the
+/// short-lived signature from `POST /sandboxes/:id/preview-url`, bound to this
+/// sandbox and port, in `?sk_sig=`. The master token is not accepted in the URL:
+/// it would end up in proxy logs, browser history and `Referer` headers.
+/// A no-op when `SANDKILN_AUTH_TOKEN` is unset.
+pub async fn require_preview_access(
+    State(state): State<Arc<AppState>>,
+    Path(params): Path<HashMap<String, String>>,
+    req: Request<axum::body::Body>,
+    next: Next,
+) -> Result<Response, StatusCode> {
+    let Some(expected) = &state.config.auth_token else {
+        return Ok(next.run(req).await);
+    };
+    let header_value = req.headers().get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
+    let signature = req.uri().query().and_then(find_signature_param);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let id = params.get("id").map(String::as_str).unwrap_or_default();
+    let port = params.get("port").and_then(|p| p.parse::<u16>().ok());
+    if preview_access_allowed(header_value, signature, expected, id, port, now) {
+        Ok(next.run(req).await)
+    } else {
+        Err(StatusCode::UNAUTHORIZED)
+    }
+}
+
+/// Pure version of `require_preview_access`'s check. An unparsable port can
+/// only be reached with the bearer header, which is rejected later as a bad request.
+fn preview_access_allowed(
+    header_value: Option<&str>,
+    signature: Option<&str>,
+    expected: &str,
+    sandbox_id: &str,
+    port: Option<u16>,
+    now_unix: u64,
+) -> bool {
+    token_matches(header_value, expected)
+        || matches!((signature, port), (Some(sig), Some(port)) if preview_signature::verify(expected, sandbox_id, port, sig, now_unix).is_ok())
+}
+
+fn find_signature_param(query: &str) -> Option<&str> {
+    query.split('&').find_map(|segment| segment.strip_prefix(SIGNATURE_QUERY_PARAM)?.strip_prefix('='))
+}
+
+/// Guards the WebSocket routes (PTY, exec-stream logs, tunnel) — deliberately not `require_bearer_token`
 /// above. A preview URL is meant to be opened directly by a browser (a tab
 /// navigation, or an `<iframe src=...>` embedding a sandbox's dev server),
 /// neither of which can attach a custom `Authorization` header, so this
@@ -128,6 +177,33 @@ mod tests {
     #[test]
     fn preview_token_rejects_when_neither_is_present() {
         assert!(!preview_token_matches(None, None, "secret123"));
+    }
+
+    #[test]
+    fn preview_access_takes_the_bearer_header_or_a_matching_signature_only() {
+        let sig = preview_signature::sign("secret123", "sbx", 3000, 2_000);
+        assert!(preview_access_allowed(Some("Bearer secret123"), None, "secret123", "sbx", Some(3000), 1_000));
+        assert!(preview_access_allowed(None, Some(&sig), "secret123", "sbx", Some(3000), 1_000));
+        // The master token in the URL is not a credential any more.
+        assert!(!preview_access_allowed(None, Some("secret123"), "secret123", "sbx", Some(3000), 1_000));
+        assert!(!preview_access_allowed(None, None, "secret123", "sbx", Some(3000), 1_000));
+    }
+
+    #[test]
+    fn a_signature_does_not_open_another_sandbox_another_port_or_a_later_time() {
+        let sig = preview_signature::sign("secret123", "sbx", 3000, 2_000);
+        assert!(!preview_access_allowed(None, Some(&sig), "secret123", "other", Some(3000), 1_000));
+        assert!(!preview_access_allowed(None, Some(&sig), "secret123", "sbx", Some(3001), 1_000));
+        assert!(!preview_access_allowed(None, Some(&sig), "secret123", "sbx", None, 1_000));
+        assert!(!preview_access_allowed(None, Some(&sig), "secret123", "sbx", Some(3000), 2_000));
+    }
+
+    #[test]
+    fn finds_the_signature_parameter_among_others() {
+        assert_eq!(find_signature_param("sk_sig=12.ab"), Some("12.ab"));
+        assert_eq!(find_signature_param("a=1&sk_sig=12.ab&b=2"), Some("12.ab"));
+        assert_eq!(find_signature_param("a=1&token=x"), None);
+        assert_eq!(find_signature_param("sk_sigx=1"), None);
     }
 
     #[test]

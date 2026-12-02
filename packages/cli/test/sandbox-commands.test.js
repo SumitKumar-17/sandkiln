@@ -63,7 +63,7 @@ const EXPECTED = [
   ["tunnel [options] <id> <guest-port>", ["--local-port <port>", "--local-host <host>"]],
   ["exec-stream [options] <id> <command> [args...]", ["--env <key=value>"]],
   ["logs [options] <id> [session-id]", []],
-  ["preview [options] <id> <port>", ["--path <path>"]],
+  ["preview [options] <id> <port>", ["--path <path>", "--ttl <seconds>"]],
   ["mount [options] <id> <bucket> <endpoint> <mount-path>", ["--access-key <key>", "--secret-key <key>", "--read-only"]],
   ["mounts [options] <id>", []],
   ["unmount [options] <id> <mount-id>", []],

@@ -27,7 +27,7 @@ SDK's calls are occasional, not high-throughput).
 ## Files
 
 - **`sandbox.py`** — `Sandbox`, `ExecResult`/`SandboxInfo`. Mirrors
-  `sandbox.ts` structurally. `preview_url` is pure/network-free, appends
+  `sandbox.ts` structurally. `preview_url` asks the daemon for a short-lived signature (`POST .../preview-url`, a coroutine on `AsyncSandbox`) and appends it as `?sk_sig=`; it used to be pure/network-free and append
   the token as `?token=`; unlike the JS SDK, the sandbox id isn't
   URL-quoted (matches this file's existing convention). `create`'s
   `image_id` boots from a registered image.

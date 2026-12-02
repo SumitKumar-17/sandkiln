@@ -82,7 +82,8 @@ Without `timeout_secs` the limit is `exec_timeout_secs` (default 600), which is 
 
 | Route | What it does |
 |---|---|
-| `GET/POST/... /sandboxes/:id/preview/:port[/*path]` | Reverse-proxies a full HTTP request to that port inside the sandbox. Accepts the token as `?token=` as well as a header. |
+| `POST /sandboxes/:id/preview-url` | Mints the signature a browser opens a preview URL with. Body: `port` (1-65535), `ttl_secs?` (default 900, at most 86400, `400` otherwise). Returns `{signature, expires_at_unix}`, both `null` when the daemon has no auth token. `404` for an unknown sandbox. |
+| `GET/POST/... /sandboxes/:id/preview/:port[/*path]` | Reverse-proxies a full HTTP request to that port inside the sandbox. Accepts `Authorization: Bearer`, or the signature as `?sk_sig=` (bound to this sandbox and port, expiring); the master token as `?token=` is rejected with `401`. The signature is stripped before the request reaches the guest. |
 
 ## Local tunnel
 
