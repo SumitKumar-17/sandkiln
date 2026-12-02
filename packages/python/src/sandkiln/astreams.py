@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import AsyncIterator
 
 from ._ws_async import AsyncWebSocketConnection
-from .streams import LogOutput, parse_exit_notice
+from .streams import LogOutput, parse_exit_notice, resize_frame
 
 
 class _AsyncStream:
@@ -51,6 +51,10 @@ class AsyncPtySession(_AsyncStream):
 
     async def send(self, data: bytes | str) -> None:
         await self._connection.send(data)
+
+    async def resize(self, cols: int, rows: int) -> None:
+        """Async counterpart to `PtySession.resize`."""
+        await self._connection.send(resize_frame(cols, rows))
 
 
 class AsyncLogStream(_AsyncStream):

@@ -4,6 +4,7 @@ mod fixup;
 mod handler;
 mod init;
 mod pty;
+mod sessions;
 mod tunnel;
 
 use sandkiln_protocol::{decode_request, encode_response, read_message, write_message, Response, AGENT_PORT, EXEC_STREAM_PORT, PTY_PORT};

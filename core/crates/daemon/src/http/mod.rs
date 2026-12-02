@@ -38,6 +38,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/sandboxes/:id/truncate", post(routes::fs::truncate))
         .route("/sandboxes/:id/list-dir", post(routes::fs::list_dir))
         .route("/sandboxes/:id/exec-stream", post(routes::logs::start_exec_stream).get(routes::logs::list_exec_streams))
+        .route("/sandboxes/:id/exec-stream/:session_id", delete(routes::exec_stream_control::kill_exec_stream))
+        .route("/sandboxes/:id/exec-stream/:session_id/stdin", post(routes::exec_stream_control::write_exec_stream_stdin))
         .merge(routes::mounts::router())
         .merge(routes::tunnel::router())
         .route_layer(middleware::from_fn_with_state(state.clone(), auth::require_bearer_token));

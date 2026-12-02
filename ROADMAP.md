@@ -5,15 +5,16 @@ something proven on real hardware, not just code that compiles. Detail,
 findings and numbers live in [`docs/`](docs/README.md).
 
 Last verified 2026-12-02 on the dev box (Intel i9-13900K, kernel 6.8,
-Firecracker v1.18.0), for the pool-claim phase metric and concurrent claim steps
-on top of the Firecracker upgrade, the egress safety defaults, the sandbox limits
-and the signed preview URLs: unit tests passing, clippy clean, the live suite
-(`scripts/integration-test.sh`) passed 493 of 493 against a daemon without auth
-(the preview and auth checks also ran, 507 of 507 before this change, against
-one with `SANDKILN_AUTH_TOKEN` set) and `scripts/dev.sh examples-smoke` passed
-(12, 1 skipped: needs an S3 endpoint). `scripts/limits-test.sh` and
-`scripts/restart-test.sh` were last run on the sandbox-limits change, not this
-one. Snapshots taken under v1.16.1 do not load under v1.18.0
+Firecracker v1.18.0), for the exec-stream process control on top of the
+Firecracker upgrade, egress safety defaults, sandbox limits, signed preview URLs
+and the pool-claim change: unit tests passing, clippy clean, the live suite
+(`scripts/integration-test.sh`) passed 532 of 532 against a daemon without auth
+and an image whose guest agent was rebuilt with this change (507 of 507 with
+`SANDKILN_AUTH_TOKEN` set before it, which is what exercises the preview
+signature and auth checks), `scripts/restart-test.sh` and
+`scripts/dev.sh examples-smoke` (12 passed, 1 skipped: needs an S3 endpoint)
+passed. `scripts/limits-test.sh` was last run on the sandbox-limits change.
+Snapshots taken under v1.16.1 do not load under v1.18.0
 ([finding 34](docs/findings.md)).
 
 Status key: **done** works end to end and is verified; **partial** works with
@@ -32,7 +33,7 @@ a stated gap; **planned** not built.
 | Warm pools | done | `max_count` with queueing; a default pool (`default_warm_count`, 2) makes a plain create a resume, about 25ms to first command (the claim is 74% resume: tap lease 4ms, snapshot load 5.5ms, guest fixup 4.4ms). Explicit pool config is in memory only. |
 | Drives and remote storage | done | Read-only sharing, S3-compatible mounts via rclone in the guest. |
 | Egress policy | partial | IP/CIDR allow and deny per sandbox. Always-on drops of link-local, the bridge subnet and everything addressed to the host (`egress_safety_defaults`). No domain or port rules, per-sandbox policy IPv4 only. |
-| Preview, tunnel, PTY, streamed exec | partial | HTTP preview only (no WebSocket proxy). PTY and exec-stream are in the JS/TS SDK, the Python SDK and the CLI; no live PTY resize, no exec kill. |
+| Preview, tunnel, PTY, streamed exec | partial | HTTP preview only (no WebSocket proxy). PTY and exec-stream are in the JS/TS SDK, the Python SDK and the CLI; live PTY resize, exec-stream kill, stdin and timeout (needs a guest agent rebuilt with the daemon: older agents answer 409). |
 | Security | partial | Bridge isolation, ceilings, rate limits, `max_sandboxes` and a maximum sandbox lifetime done. Jailer is opt-in and verified working on the dev box (finding 32 fixed). No seccomp. No seccomp. |
 | Auth | partial | Single bearer token. Preview URLs are short-lived and signed (the master token is not accepted in a URL); the WebSocket routes still take `?token=`. Per-token scoping planned. |
 | Images | partial | Register and boot prebuilt ext4 images. No OCI conversion, no managed catalog. |
@@ -78,17 +79,14 @@ In order, most load-bearing first. Detail per item: [feature plan](docs/design-n
 3. **Jailer follow-ups.** It works (supervisor, shared jail group, group-owned
    taps). Left: snapshots of jailed sandboxes, per-uid taps to close the
    shared-group tap risk, and a boot-time unit for the cgroup delegation.
-4. **Exec timeout for streamed exec.** `exec` has a per-request `timeout_secs`
-   that kills the guest process group; `exec-stream` has no limit of its own
-   (the GitHub Action runs the job under `timeout` in the guest instead).
-5. **Reflink volume survives a reboot.** `create-reflink-volume.sh` makes a
+4. **Reflink volume survives a reboot.** `create-reflink-volume.sh` makes a
    loop mount; add a systemd mount unit and make reflink the documented default.
-6. **Published guest artifacts** (kernel and root filesystem images) so CI can
+5. **Published guest artifacts** (kernel and root filesystem images) so CI can
    start a real microVM; a status dashboard page on `GET /status`; a Python
    equivalent of `kiln doctor`.
-7. **Code health.** Split the oversized daemon files (finding 6), bump the JS
+6. **Code health.** Split the oversized daemon files (finding 6), bump the JS
    tooling (finding 7).
-8. **Housekeeping.** Rotate the box password; delete the stale `pass.txt` in the
+7. **Housekeeping.** Rotate the box password; delete the stale `pass.txt` in the
    remote repo directory; `create-reflink-volume.sh` after a box reboot.
 
 ## Engineering principles

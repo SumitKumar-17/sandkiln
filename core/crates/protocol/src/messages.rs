@@ -92,6 +92,32 @@ pub enum Request {
     StopTunnel {
         tunnel_id: String,
     },
+    /// Sends `signal` to the whole process group of a streamed exec session
+    /// (an `EXEC_STREAM_PORT` connection started with a `session_id`), so a
+    /// shell's children die with it. `Response::Error` when no such session is
+    /// running in the guest (it already exited, or the agent restarted).
+    SessionSignal {
+        session_id: String,
+        signal: SessionSignal,
+    },
+    /// Writes to a streamed exec session's stdin (it must have been started with
+    /// `stdin: true`) and, with `close`, closes it afterwards so the process
+    /// sees end of input. `data_base64` may be empty to only close.
+    SessionStdin {
+        session_id: String,
+        #[serde(default)]
+        data_base64: String,
+        #[serde(default)]
+        close: bool,
+    },
+    /// Resizes the terminal of a PTY session (a `PTY_PORT` connection opened with
+    /// a `session_id`); the kernel then delivers SIGWINCH to its foreground
+    /// process group.
+    ResizePty {
+        session_id: String,
+        cols: u16,
+        rows: u16,
+    },
     /// Sent by the daemon after every resume, claim and fork: a restored
     /// guest wakes with the entropy pool and wall clock it had when the
     /// snapshot was taken, so clones of one snapshot would otherwise share
@@ -103,6 +129,26 @@ pub enum Request {
         unix_nanos: u32,
         entropy_base64: String,
     },
+}
+
+/// The signals a caller may send to a streamed session. A closed set, not a
+/// raw number: the daemon validates the name at the API boundary and the guest
+/// never has to trust an arbitrary signal number from the wire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionSignal {
+    /// SIGTERM: ask the process to stop.
+    Term,
+    /// SIGKILL: cannot be caught.
+    Kill,
+    /// SIGINT: what Ctrl+C sends.
+    Int,
+    /// SIGHUP: what a closed terminal sends.
+    Hup,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// One entry from a `ListDir` response — enough metadata to distinguish
@@ -124,10 +170,16 @@ pub struct DirEntry {
 /// constant's own doc comment for the full picture. Not part of the
 /// `Request`/`Response` enums: a PTY connection is a different protocol
 /// entirely, not a new operation on the existing one.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PtyHandshake {
     pub cols: u16,
     pub rows: u16,
+    /// Names this session so `Request::ResizePty` can find it. Omitted from the
+    /// wire when `None`, so a daemon without live resize sends exactly what an
+    /// older agent expects; an old agent ignores it and the terminal stays at
+    /// its opening size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
 }
 
 /// The one framed message sent at the start of a
@@ -144,6 +196,22 @@ pub struct ExecStreamHandshake {
     /// own `env` field -- see its doc comment.
     #[serde(default)]
     pub env: HashMap<String, String>,
+    /// Names this session so `Request::SessionSignal`/`SessionStdin` can find
+    /// it. Omitted from the wire when `None`; every field added after
+    /// `command`/`args`/`env` follows the same rule, so an older agent sees the
+    /// handshake it always did and simply ignores what it does not know (no
+    /// kill, no stdin, no timeout).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// Wall-clock limit the guest enforces: on expiry the process group gets
+    /// SIGTERM, then SIGKILL after a grace period, and `Exit` reports
+    /// `timed_out`. Absent means no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_secs: Option<u64>,
+    /// Give the process a stdin pipe (`Request::SessionStdin`). `false` (the
+    /// default) gives it `/dev/null`, as before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stdin: bool,
 }
 
 /// One framed message in the sequence an [`crate::EXEC_STREAM_PORT`]
@@ -159,7 +227,14 @@ pub struct ExecStreamHandshake {
 pub enum ExecStreamEvent {
     Stdout { data_base64: String },
     Stderr { data_base64: String },
-    Exit { exit_code: i32 },
+    /// The process is done. `exit_code` is the shell convention: its own code,
+    /// or 128 plus the signal that killed it (143 for SIGTERM, 137 for SIGKILL).
+    /// `timed_out` is set when the guest killed it for reaching `timeout_secs`.
+    Exit {
+        exit_code: i32,
+        #[serde(default, skip_serializing_if = "is_false")]
+        timed_out: bool,
+    },
 }
 
 /// The one framed message a guest-initiated [`crate::TUNNEL_PORT`]
@@ -400,17 +475,80 @@ mod tests {
 
     #[test]
     fn pty_handshake_wire_shape() {
-        let handshake = PtyHandshake { cols: 80, rows: 24 };
+        let handshake = PtyHandshake { cols: 80, rows: 24, session_id: None };
         let json = serde_json::to_string(&handshake).unwrap();
         assert_eq!(json, r#"{"cols":80,"rows":24}"#);
     }
 
     #[test]
+    fn pty_handshake_with_a_session_id_and_the_old_form_both_decode() {
+        let named = PtyHandshake { cols: 80, rows: 24, session_id: Some("s1".to_string()) };
+        assert_eq!(serde_json::to_string(&named).unwrap(), r#"{"cols":80,"rows":24,"session_id":"s1"}"#);
+        let old: PtyHandshake = serde_json::from_str(r#"{"cols":80,"rows":24}"#).unwrap();
+        assert_eq!(old.session_id, None);
+    }
+
+    #[test]
     fn exec_stream_handshake_wire_shape() {
-        let handshake =
-            ExecStreamHandshake { command: "tail".to_string(), args: vec!["-f".to_string(), "/log".to_string()], env: HashMap::new() };
+        let handshake = ExecStreamHandshake {
+            command: "tail".to_string(),
+            args: vec!["-f".to_string(), "/log".to_string()],
+            env: HashMap::new(),
+            session_id: None,
+            timeout_secs: None,
+            stdin: false,
+        };
         let json = serde_json::to_string(&handshake).unwrap();
         assert_eq!(json, r#"{"command":"tail","args":["-f","/log"],"env":{}}"#);
+    }
+
+    #[test]
+    fn exec_stream_handshake_with_control_fields_wire_shape() {
+        let handshake = ExecStreamHandshake {
+            command: "cat".to_string(),
+            args: vec![],
+            env: HashMap::new(),
+            session_id: Some("s1".to_string()),
+            timeout_secs: Some(30),
+            stdin: true,
+        };
+        let json = serde_json::to_string(&handshake).unwrap();
+        assert_eq!(json, r#"{"command":"cat","args":[],"env":{},"session_id":"s1","timeout_secs":30,"stdin":true}"#);
+        let back: ExecStreamHandshake = serde_json::from_str(&json).unwrap();
+        assert_eq!((back.session_id.as_deref(), back.timeout_secs, back.stdin), (Some("s1"), Some(30), true));
+    }
+
+    #[test]
+    fn an_older_handshake_without_the_control_fields_decodes_with_defaults() {
+        let handshake: ExecStreamHandshake = serde_json::from_str(r#"{"command":"tail"}"#).unwrap();
+        assert_eq!((handshake.session_id, handshake.timeout_secs, handshake.stdin), (None, None, false));
+    }
+
+    #[test]
+    fn session_control_request_wire_shapes() {
+        let signal = Request::SessionSignal { session_id: "s1".to_string(), signal: SessionSignal::Term };
+        assert_eq!(serde_json::to_string(&signal).unwrap(), r#"{"cmd":"session_signal","session_id":"s1","signal":"term"}"#);
+        let stdin = Request::SessionStdin { session_id: "s1".to_string(), data_base64: "aGk=".to_string(), close: true };
+        assert_eq!(serde_json::to_string(&stdin).unwrap(), r#"{"cmd":"session_stdin","session_id":"s1","data_base64":"aGk=","close":true}"#);
+        let resize = Request::ResizePty { session_id: "s1".to_string(), cols: 120, rows: 40 };
+        assert_eq!(serde_json::to_string(&resize).unwrap(), r#"{"cmd":"resize_pty","session_id":"s1","cols":120,"rows":40}"#);
+    }
+
+    #[test]
+    fn session_stdin_defaults_to_an_empty_write_without_close() {
+        let req: Request = serde_json::from_str(r#"{"cmd":"session_stdin","session_id":"s1"}"#).unwrap();
+        let Request::SessionStdin { data_base64, close, .. } = req else { panic!("expected SessionStdin") };
+        assert_eq!((data_base64.as_str(), close), ("", false));
+    }
+
+    #[test]
+    fn every_session_signal_has_a_stable_wire_name_and_unknown_names_are_rejected() {
+        for (signal, name) in [(SessionSignal::Term, "term"), (SessionSignal::Kill, "kill"), (SessionSignal::Int, "int"), (SessionSignal::Hup, "hup")] {
+            assert_eq!(serde_json::to_string(&signal).unwrap(), format!("\"{name}\""));
+            assert_eq!(serde_json::from_str::<SessionSignal>(&format!("\"{name}\"")).unwrap(), signal);
+        }
+        assert!(serde_json::from_str::<SessionSignal>("\"usr1\"").is_err());
+        assert!(serde_json::from_str::<SessionSignal>("9").is_err());
     }
 
     #[test]
@@ -429,8 +567,16 @@ mod tests {
         let stderr = ExecStreamEvent::Stderr { data_base64: "b29wcw==".to_string() };
         assert_eq!(serde_json::to_string(&stderr).unwrap(), r#"{"stream":"stderr","data_base64":"b29wcw=="}"#);
 
-        let exit = ExecStreamEvent::Exit { exit_code: 0 };
+        let exit = ExecStreamEvent::Exit { exit_code: 0, timed_out: false };
         assert_eq!(serde_json::to_string(&exit).unwrap(), r#"{"stream":"exit","exit_code":0}"#);
+    }
+
+    #[test]
+    fn exit_event_reports_a_timeout_and_an_older_exit_decodes() {
+        let exit = ExecStreamEvent::Exit { exit_code: 143, timed_out: true };
+        assert_eq!(serde_json::to_string(&exit).unwrap(), r#"{"stream":"exit","exit_code":143,"timed_out":true}"#);
+        let old: ExecStreamEvent = serde_json::from_str(r#"{"stream":"exit","exit_code":0}"#).unwrap();
+        assert!(matches!(old, ExecStreamEvent::Exit { exit_code: 0, timed_out: false }));
     }
 
     #[test]
@@ -472,6 +618,9 @@ mod tests {
             Request::Truncate { path: "/a".to_string(), size: 0 },
             Request::StartTunnel { tunnel_id: "t1".to_string(), guest_port: 8080 },
             Request::StopTunnel { tunnel_id: "t1".to_string() },
+            Request::SessionSignal { session_id: "s1".to_string(), signal: SessionSignal::Kill },
+            Request::SessionStdin { session_id: "s1".to_string(), data_base64: "aGk=".to_string(), close: false },
+            Request::ResizePty { session_id: "s1".to_string(), cols: 100, rows: 30 },
         ];
         for req in requests {
             let json = serde_json::to_vec(&req).unwrap();

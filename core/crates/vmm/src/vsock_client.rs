@@ -8,7 +8,6 @@ use sandkiln_protocol::{
     decode_response, encode_exec_stream_handshake, encode_pty_handshake, encode_request, read_message, write_message, CodecError,
     ExecStreamHandshake, PtyHandshake, Request, Response,
 };
-use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -71,14 +70,14 @@ pub fn call(uds_path: &Path, guest_port: u32, request: &Request, response_timeou
 /// shovel bytes through indefinitely. Deliberately clears `IO_TIMEOUT` on
 /// the returned stream: a real session can go quiet a long time with
 /// nothing typed, and that's not a hung connection.
-pub fn open_pty(uds_path: &Path, pty_port: u32, cols: u16, rows: u16) -> io::Result<UnixStream> {
+pub fn open_pty(uds_path: &Path, pty_port: u32, handshake: &PtyHandshake) -> io::Result<UnixStream> {
     let mut stream = UnixStream::connect(uds_path)?;
     // Timeout applies only to the handshake below, not the returned stream.
     stream.set_read_timeout(Some(IO_TIMEOUT))?;
     stream.set_write_timeout(Some(IO_TIMEOUT))?;
     connect_handshake(&mut stream, pty_port)?;
 
-    let payload = encode_pty_handshake(&PtyHandshake { cols, rows }).map_err(to_io_err)?;
+    let payload = encode_pty_handshake(handshake).map_err(to_io_err)?;
     write_message(&mut stream, &payload)?;
 
     stream.set_read_timeout(None)?;
@@ -90,21 +89,14 @@ pub fn open_pty(uds_path: &Path, pty_port: u32, cols: u16, rows: u16) -> io::Res
 /// session — same open-once shape as `open_pty`, but the caller reads
 /// framed `ExecStreamEvent`s (`read_message` + `decode_exec_stream_event`)
 /// instead of raw bytes, until `Exit` arrives and the guest closes it.
-pub fn open_exec_stream(
-    uds_path: &Path,
-    exec_stream_port: u32,
-    command: &str,
-    args: &[String],
-    env: &HashMap<String, String>,
-) -> io::Result<UnixStream> {
+pub fn open_exec_stream(uds_path: &Path, exec_stream_port: u32, handshake: &ExecStreamHandshake) -> io::Result<UnixStream> {
     let mut stream = UnixStream::connect(uds_path)?;
     // Timeout applies only to the handshake below, same as `open_pty`.
     stream.set_read_timeout(Some(IO_TIMEOUT))?;
     stream.set_write_timeout(Some(IO_TIMEOUT))?;
     connect_handshake(&mut stream, exec_stream_port)?;
 
-    let payload = encode_exec_stream_handshake(&ExecStreamHandshake { command: command.to_string(), args: args.to_vec(), env: env.clone() })
-        .map_err(to_io_err)?;
+    let payload = encode_exec_stream_handshake(handshake).map_err(to_io_err)?;
     write_message(&mut stream, &payload)?;
 
     stream.set_read_timeout(None)?;

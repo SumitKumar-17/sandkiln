@@ -7,6 +7,7 @@ import {
   formatDirEntryList,
   formatDriveList,
   formatExecStreamList,
+  formatKillResult,
   formatImageList,
   formatMountList,
   formatPoolList,
@@ -244,6 +245,22 @@ test("formatExecStreamList renders id, timestamp, status, and the full command p
     formatExecStreamList(sessions),
     "s1  2026-01-01T00:00:00.000Z  running  sh -c sleep 5\n" + "s2  2026-01-01T00:00:05.000Z  exited 0  echo hi\n",
   );
+});
+
+test("formatExecStreamList marks a session the guest killed for its timeout", () => {
+  const sessions = [{ id: "s1", command: "sleep", args: ["60"], startedAt: new Date("2026-01-01T00:00:00.000Z"), exitCode: 143, timedOut: true }];
+  assert.equal(formatExecStreamList(sessions), "s1  2026-01-01T00:00:00.000Z  exited 143 (timed out)  sleep 60\n");
+});
+
+test("formatKillResult says what was sent and how the session ended", () => {
+  const base = { signal: "term", signaled: true, escalated: false, exited: true, exitCode: 143, timedOut: false };
+  assert.equal(formatKillResult("s1", base), "session s1: sent SIGTERM, exited with code 143\n");
+  assert.equal(
+    formatKillResult("s1", { ...base, signal: "term", escalated: true, exitCode: 137 }),
+    "session s1: SIGTERM ignored, escalated to SIGKILL, exited with code 137\n",
+  );
+  assert.equal(formatKillResult("s1", { ...base, signal: "kill", exited: false, exitCode: null }), "session s1: sent SIGKILL, still running (not seen to exit)\n");
+  assert.equal(formatKillResult("s1", { ...base, signaled: false, exitCode: 0 }), "session s1 had already exited with code 0\n");
 });
 
 test("parseOctalMode parses 1-4 octal digits as an octal number", () => {

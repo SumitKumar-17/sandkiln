@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { registerCreate, registerGetOrCreate, registerByName, registerLs, registerRm, registerSnapshot, registerSnapshots, registerResume, registerFork } from "./lifecycle.js";
-import { registerExec, registerPty, registerExecStream, registerLogs } from "./exec.js";
+import { registerExec, registerPty, registerExecStream, registerLogs, registerKill, registerStdin } from "./exec.js";
 import { registerRead, registerWrite, registerChmod, registerChown, registerMkdir, registerRename, registerCp, registerUploadDir, registerDownloadDir, registerSymlink, registerReadlink, registerTruncate, registerLsDir } from "./files.js";
 import { registerTunnel, registerPreview, registerMount, registerMounts, registerUnmount } from "./network.js";
 
@@ -31,6 +31,8 @@ const REGISTRARS: ((sandbox: Command) => void)[] = [
   registerTunnel,
   registerExecStream,
   registerLogs,
+  registerKill,
+  registerStdin,
   registerPreview,
   registerMount,
   registerMounts,

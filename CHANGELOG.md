@@ -12,6 +12,24 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Process control for streamed exec and the PTY — 2026-12-02
+
+A streamed process could not be stopped, fed input or bounded, and a PTY could not be resized after it opened.
+
+### Added
+- `DELETE /sandboxes/:id/exec-stream/:session_id[?signal=&grace_secs=]`: signals the session's whole process group (`term`, `kill`, `int`, `hup`), waits for it to end and escalates a catchable signal to SIGKILL after the grace (default 2s). Exit codes follow the shell convention (143, 137). Safe to repeat.
+- `POST /sandboxes/:id/exec-stream/:session_id/stdin` (`text` or `data_base64`, `close`) for a session started with `stdin: true`; a process that never reads gets `429` instead of stalling the agent.
+- `timeout_secs` on exec-stream start: the guest kills the process group (SIGTERM, then SIGKILL after 2s) and the session ends `timed_out`. Sessions list `timed_out` and `stdin`.
+- Live PTY resize: a `{"type":"resize","cols":N,"rows":N}` text frame on the PTY WebSocket resizes the terminal and the shell's foreground programs get SIGWINCH.
+- Protocol: `Request::SessionSignal`/`SessionStdin`/`ResizePty`, `SessionSignal`, optional `session_id`/`timeout_secs`/`stdin` on `ExecStreamHandshake`, `session_id` on `PtyHandshake`, `timed_out` on the exit event. All are optional on the wire.
+- Guest agent: `sessions.rs` registry (in guest memory, so a snapshot captures it), exec-stream processes in their own process group.
+- JS/TS SDK: `execStream` options `timeoutSeconds` and `stdin`, `killExecStream`, `writeExecStreamStdin`, `closeExecStreamStdin`, `Sandbox.resizePty`. Python SDK (sync and async): `exec_stream(timeout=, stdin=)`, `kill_exec_stream`, `write_exec_stream_stdin`, `close_exec_stream_stdin`, `PtySession.resize`, `KillResult`. CLI: `exec-stream --timeout/--stdin`, `kiln sandbox kill`, `kiln sandbox stdin`, and `kiln sandbox pty` forwards terminal resizes.
+- Integration topic `37-exec-stream-control` and `scripts/lib/pty-resize-check.mjs`.
+
+### Compatibility
+- A guest agent built before this change still runs the new handshake (it ignores the new fields), so an old image keeps working, but its sessions cannot be killed, fed or time-limited, a PTY cannot be resized, and the control requests answer `409` saying the agent predates process control. Rebuild the image with the current agent (`images/inject-agent.sh`) to get the feature.
+- A pool snapshot or held snapshot keeps the agent that was running when it was taken, so images and their warm pool entries must be refreshed together.
+
 ## Pool claim path: phase metric and concurrent steps — 2026-12-02
 
 ### Added

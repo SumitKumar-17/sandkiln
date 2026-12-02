@@ -72,6 +72,14 @@ ships inside every rootfs image.
   synchronization needed), wait for the child only after both pipes hit
   EOF (waiting first risks deadlocking on a full pipe buffer), send one
   final `Exit`.
+- **`sessions.rs`** — registry of live streamed-exec and PTY sessions by the
+  daemon-given session id: `signal` (`killpg`, `ESRCH` counts as success),
+  `write_stdin` (bounded channel to a writer thread, so a process that never reads
+  gives a "buffer is full" error instead of blocking the one-request-at-a-time agent
+  port) and `resize` (`TIOCSWINSZ` on a dup of the pty master). `Registration`
+  removes on drop. `exec_stream.rs` now spawns in its own process group, enforces
+  `timeout_secs` (SIGTERM, grace, SIGKILL) and reports `128 + signal`; `run_session`
+  is generic over the writer so it is tested without vsock.
 - **`tunnel.rs`** — local tunnel: `start(tunnel_id, guest_port)` binds a
   `TcpListener` on `127.0.0.1:guest_port` and accepts in the background;
   each accepted connection dials `TUNNEL_PORT` (`VsockStream::

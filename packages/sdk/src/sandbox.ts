@@ -20,6 +20,8 @@ import type {
   ExecRequestBody,
   ExecResponseBody,
   ExecResult,
+  ExecStreamOptions,
+  ExecStreamSignal,
   ExecStreamSession,
   ForkSnapshotResponseBody,
   GetOrCreateSandboxOptions,
@@ -27,6 +29,9 @@ import type {
   GetOrCreateSandboxResponseBody,
   ListDirRequestBody,
   ListDirResponseBody,
+  KillExecStreamOptions,
+  KillExecStreamResponseBody,
+  KillExecStreamResult,
   ListExecStreamsResponseBody,
   ListSandboxesOptions,
   ListSandboxesResponseBody,
@@ -56,11 +61,14 @@ import type {
   SnapshotInfo,
   SnapshotSandboxResponseBody,
   StartExecStreamRequestBody,
+  StdinRequestBody,
+  StdinResponseBody,
   StartExecStreamResponseBody,
   StopSandboxResponseBody,
   SymlinkRequestBody,
   TruncateRequestBody,
   WriteFileRequestBody,
+  WriteStdinOptions,
 } from "./types.js";
 
 export class Sandbox {
@@ -294,7 +302,7 @@ export class Sandbox {
    * Needs a global `WebSocket` (any browser, or Node.js >= 22) — the one
    * method on this class that does, since a bidirectional stream needs a
    * different transport than `fetch`. `cols`/`rows` size the terminal
-   * once at session start — no live resize yet (`docs/design-notes/preview.md`). Auth token goes as `?token=`, same
+   * at session start; `Sandbox.resizePty()` changes it later. Auth token goes as `?token=`, same
    * reason the preview route used to — neither runtime's `WebSocket` can set
    * custom headers (a signed URL for the WebSocket routes is a follow-up). */
   pty(options: PtyOptions = {}): WebSocket {
@@ -315,6 +323,21 @@ export class Sandbox {
     return new WebSocket(url);
   }
 
+  /** Resizes the terminal of a session returned by `pty()`: the shell's
+   * window size changes and its foreground programs get SIGWINCH, so an editor
+   * or `top` redraws. Sent as a JSON text frame on the same WebSocket
+   * (`{"type":"resize","cols":N,"rows":N}`); text that is not such an object
+   * is still terminal input. A guest agent that predates live resize ignores
+   * it. Throws `RangeError` unless both are whole numbers from 1 to 65535. */
+  static resizePty(pty: WebSocket, cols: number, rows: number): void {
+    for (const [name, value] of [["cols", cols], ["rows", rows]] as const) {
+      if (!Number.isInteger(value) || value < 1 || value > 65535) {
+        throw new RangeError(`invalid terminal ${name}: ${value}`);
+      }
+    }
+    pty.send(JSON.stringify({ type: "resize", cols, rows }));
+  }
+
   /** Opens a local tunnel: code running inside the sandbox connects to
    * `guestPort` and reaches whatever's listening on `options.localPort`
    * on *this* machine — the reverse of `previewUrl()`. Node-only (see
@@ -330,10 +353,16 @@ export class Sandbox {
    * captured from the moment it starts regardless of whether anything's
    * attached; call `attachLogs(sessionId)` any time for the full history
    * plus a live tail. Backs `kiln logs`/`kiln sandbox exec-stream`. Not
-   * carried across `resume()`/`fork()`/restart. */
-  async execStream(command: string, args: string[] = [], options: RunCommandOptions = {}): Promise<string> {
+   * carried across `resume()`/`fork()`/restart.
+   *
+   * `options.timeoutSeconds` makes the guest kill the process after that long
+   * (see `ExecStreamOptions`); `options.stdin` gives it a stdin pipe for
+   * `writeExecStreamStdin()`. Stop one early with `killExecStream()`. */
+  async execStream(command: string, args: string[] = [], options: ExecStreamOptions = {}): Promise<string> {
     const requestBody: StartExecStreamRequestBody = { command, args };
     if (options.env !== undefined) requestBody.env = options.env;
+    if (options.timeoutSeconds !== undefined) requestBody.timeout_secs = options.timeoutSeconds;
+    if (options.stdin !== undefined) requestBody.stdin = options.stdin;
     const body = await request<StartExecStreamResponseBody>({
       ...this.client,
       method: "POST",
@@ -358,7 +387,66 @@ export class Sandbox {
       args: s.args,
       startedAt: new Date(s.started_at_unix * 1000),
       exitCode: s.exit_code,
+      timedOut: s.timed_out ?? false,
+      stdin: s.stdin ?? false,
     }));
+  }
+
+  /** Stops an `execStream()` session: sends `options.signal` (default
+   * `"term"`) to its whole process group, waits for it to end and, if a
+   * catchable signal was ignored for `options.graceSeconds` (default 2),
+   * follows with SIGKILL. Safe to repeat: a session that already ended answers
+   * with `signaled: false`. A `SandkilnApiError` 404 means no such session and
+   * 409 that the guest no longer has it running (or its agent predates this). */
+  async killExecStream(sessionId: string, options: KillExecStreamOptions = {}): Promise<KillExecStreamResult> {
+    const query = new URLSearchParams();
+    if (options.signal !== undefined) query.set("signal", options.signal);
+    if (options.graceSeconds !== undefined) query.set("grace_secs", String(options.graceSeconds));
+    const suffix = query.size > 0 ? `?${query.toString()}` : "";
+    const body = await request<KillExecStreamResponseBody>({
+      ...this.client,
+      method: "DELETE",
+      path: `/sandboxes/${encodeURIComponent(this.id)}/exec-stream/${encodeURIComponent(sessionId)}${suffix}`,
+    });
+    return {
+      signal: body.signal as KillExecStreamResult["signal"],
+      signaled: body.signaled,
+      escalated: body.escalated,
+      exited: body.exited,
+      exitCode: body.exit_code,
+      timedOut: body.timed_out,
+    };
+  }
+
+  /** Writes to the stdin of an `execStream()` session started with
+   * `stdin: true`. A string is sent as UTF-8 (add your own newline), bytes
+   * as they are; at most 1 MiB per call. `options.close` closes the pipe
+   * afterwards, which is how a program like `cat` learns the input is over
+   * (`closeExecStreamStdin()` closes without writing). Resolves to the number
+   * of bytes accepted. Throws a 409 `SandkilnApiError` when the session was
+   * not started with stdin, has exited, or its input is already closed, and
+   * 429 when the process is not reading and the buffer is full. */
+  async writeExecStreamStdin(sessionId: string, data: string | Uint8Array, options: WriteStdinOptions = {}): Promise<number> {
+    const requestBody: StdinRequestBody = typeof data === "string" ? { text: data } : { data_base64: encodeBase64(data) };
+    if (options.close !== undefined) requestBody.close = options.close;
+    const body = await request<StdinResponseBody>({
+      ...this.client,
+      method: "POST",
+      path: `/sandboxes/${encodeURIComponent(this.id)}/exec-stream/${encodeURIComponent(sessionId)}/stdin`,
+      body: requestBody,
+    });
+    return body.written;
+  }
+
+  /** Closes an `execStream()` session's stdin without writing anything. */
+  async closeExecStreamStdin(sessionId: string): Promise<void> {
+    const requestBody: StdinRequestBody = { close: true };
+    await request<StdinResponseBody>({
+      ...this.client,
+      method: "POST",
+      path: `/sandboxes/${encodeURIComponent(this.id)}/exec-stream/${encodeURIComponent(sessionId)}/stdin`,
+      body: requestBody,
+    });
   }
 
   /** Attaches to an `execStream()` session: replays everything captured

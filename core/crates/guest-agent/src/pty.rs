@@ -18,6 +18,7 @@ use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
+use std::sync::Arc;
 use std::thread;
 use vsock::VsockStream;
 
@@ -52,6 +53,12 @@ pub fn handle_connection(mut stream: VsockStream) {
     };
 
     let master_file = File::from(master);
+    // A duplicate of the master for the session registry, so a resize request
+    // on the agent port can reach it. Held until the session is over.
+    let _registration = handshake
+        .session_id
+        .as_deref()
+        .and_then(|id| master_file.try_clone().ok().map(|dup| crate::sessions::register_pty(id, Arc::new(dup))));
     shovel_bytes(stream, master_file, child);
 
     // Best-effort: the session's already over by the time this runs —

@@ -117,7 +117,7 @@ with sandbox.pty(cols=120, rows=40) as pty:
     pty.send("exit\n")
 ```
 
-- **`sandbox.pty(cols=80, rows=24)`** — returns a `PtySession`. `send(data)` (`bytes` or `str`) is the shell's stdin; `recv(timeout=None)` returns the next message as `bytes`, or `None` once the shell ended (a `timeout` in seconds raises `TimeoutError` and leaves the session usable); iterating the session yields messages until it ends. It is a context manager, and `close()` ends the shell and anything it started. `cols`/`rows` size the terminal once, at open; the daemon has no live resize. A refused session raises `SandkilnApiError` before any connection is made (`404` unknown sandbox, `409` at the per-sandbox session cap). `AsyncSandbox.pty()` returns an `AsyncPtySession` (`await send()`, `await recv()`, `async for`, `async with`).
+- **`sandbox.pty(cols=80, rows=24)`** — returns a `PtySession`. `send(data)` (`bytes` or `str`) is the shell's stdin; `recv(timeout=None)` returns the next message as `bytes`, or `None` once the shell ended (a `timeout` in seconds raises `TimeoutError` and leaves the session usable); iterating the session yields messages until it ends. It is a context manager, and `close()` ends the shell and anything it started. `cols`/`rows` size the terminal at open and `session.resize(cols, rows)` changes it live (the shell's foreground programs get SIGWINCH; `ValueError` unless both are 1 to 65535). A refused session raises `SandkilnApiError` before any connection is made (`404` unknown sandbox, `409` at the per-sandbox session cap). `AsyncSandbox.pty()` returns an `AsyncPtySession` (`await send()`, `await recv()`, `async for`, `async with`).
 
 The WebSocket client is hand-rolled on the standard library, so there is still no runtime dependency; the auth token goes as the `?token=` query parameter the daemon's WebSocket routes accept.
 
@@ -138,10 +138,12 @@ output = sandbox.attach_logs(session_id).read_all()   # LogOutput(data, notices,
 print(sandbox.list_exec_streams())     # [ExecStreamSession(id, command, args, started_at, exit_code), ...]
 ```
 
-- **`sandbox.exec_stream(command, args=None, env=None)`** — starts `command` detached and returns a session id immediately. `env` is merged over the sandbox's own.
+- **`sandbox.exec_stream(command, args=None, env=None, timeout=None, stdin=False)`** — starts `command` detached and returns a session id immediately. `env` is merged over the sandbox's own. `timeout` (whole seconds, 1 to 604800) makes the guest kill the process group after that long (SIGTERM, then SIGKILL 2 seconds later; the session ends with `timed_out` set); `stdin=True` gives the process a stdin pipe for `write_exec_stream_stdin`.
+- **`sandbox.kill_exec_stream(session_id, signal=None, grace=None)`** — stops a session: sends `signal` (`"term"` default, `"kill"`, `"int"`, `"hup"`) to its whole process group, waits for it to end and, if a catchable signal is ignored for `grace` seconds (default 2, at most 60, `0` never escalates), follows with SIGKILL. Returns a `KillResult` (`signal`, `signaled`, `escalated`, `exited`, `exit_code`, `timed_out`); `exit_code` is 128 plus the signal number (143, 137). Safe to repeat. `SandkilnApiError` 404 for an unknown session, 409 when the guest no longer has it running or its agent predates process control; `ValueError` for an unknown signal before any request.
+- **`sandbox.write_exec_stream_stdin(session_id, data, close=False)`** — writes a `str` (UTF-8) or `bytes` to the stdin of a session started with `stdin=True`, at most 1 MiB per call, `close=True` to end the input after it; returns the bytes accepted. 409 when the session has no stdin, has exited or its input is closed; 429 when the process is not reading and the buffer is full. **`sandbox.close_exec_stream_stdin(session_id)`** closes it without writing.
 - **`sandbox.attach_logs(session_id)`** — returns a `LogStream`: the full captured history first, then new output, whether or not the process has finished. Messages are `bytes` of output, or `str` for the daemon's notices (truncation, and the final `[process exited with code N]`). `exit_code` is set once that notice is seen; `read_all()` drains the stream into a `LogOutput`. Same `recv(timeout)`, iteration and context-manager behaviour as `PtySession`.
-- **`sandbox.list_exec_streams()`** — every session tracked against this sandbox, as `ExecStreamSession` (`exit_code` is `None` while running).
-- Not carried across `resume()`/`fork()`, and gone after a daemon restart. `AsyncSandbox` has the same three methods, awaited, with `AsyncLogStream`.
+- **`sandbox.list_exec_streams()`** — every session tracked against this sandbox, as `ExecStreamSession` (`exit_code` is `None` while running; `timed_out`, `stdin`).
+- Not carried across `resume()`/`fork()`, and gone after a daemon restart. `AsyncSandbox` has the same methods, awaited, with `AsyncLogStream` and `AsyncPtySession`.
 
 ### Copying directory trees
 

@@ -159,11 +159,11 @@ validation and response shaping; the lifecycle logic lives in `lifecycle/` and
   truncate/list-dir. No path validation here, matching
   `read_file`/`write_file` — deliberate consistency, not an oversight.
 - **`http/routes/mounts.rs`** — `rclone mount` of an S3-compatible bucket,
-  built entirely on `call_agent`/`Mkdir`/`WriteFile`/`Chmod`/`Exec` — no
-  new wire protocol. Credentials go in as a `0600` config file, never a
-  CLI arg. A preflight probe (`mount_preflight_error`) 400s on a missing `rclone`/`/dev/fuse` first. No holder-tracking (concurrent mounts of one bucket aren't a
-  corruption risk) and no re-application on resume/fork (a mount is a
-  live guest FUSE process, captured by Firecracker's own snapshot).
+  built on `call_agent`/`Mkdir`/`WriteFile`/`Chmod`/`Exec` — no new wire
+  protocol. Credentials go in as a `0600` config file, never a CLI arg;
+  `mount_preflight_error` 400s on a missing `rclone`/`/dev/fuse`. No
+  holder-tracking and no re-application on resume/fork (a live guest FUSE
+  process, captured by the snapshot).
 - **`lifecycle/pool.rs`** — pure pool state/matching logic; see
   `docs-site/internals/pre-warmed-pools.mdx` for the full design.
   `Pool::notify` wakes `pool_claim::resolve_pool_claim` on a
@@ -245,30 +245,30 @@ validation and response shaping; the lifecycle logic lives in `lifecycle/` and
   untrusted guest). `BadGateway`/`GatewayTimeout` on
   unreachable/timeout.
 - **`http/routes/pty.rs`** — WebSocket → `Vm::open_pty` raw byte proxy, a
-  fundamentally different (long-lived, bidirectional) shape from every
-  other route. `require_preview_token` for the same header-limitation
-  reason. `MAX_PTY_SESSIONS_PER_SANDBOX` (64) via a `PtySessionGuard`
-  whose `Drop` always decrements.
+  different (long-lived, bidirectional) shape from every other route.
+  `require_preview_token`. `MAX_PTY_SESSIONS_PER_SANDBOX` (64) via a
+  `PtySessionGuard`. Each session has an id; a text frame
+  `{"type":"resize",..}` (`classify_text_frame`) becomes `Request::ResizePty`.
 - **`log_session.rs` / `http/routes/logs.rs`** — `POST .../exec-stream` starts
-  a detached command and returns immediately; a `spawn_blocking` pump
-  reads framed events into a `LogSession` (1MiB ring buffer +
-  `broadcast` channel) independent of whether anyone's attached.
-  `GET .../logs` replays then live-tails, callable any number of times.
-  Not carried across resume/fork/restart.
+  a detached command (`timeout_secs`, `stdin`) and returns at once; a
+  `spawn_blocking` pump reads framed events into a `LogSession` (1MiB ring +
+  `broadcast`) whether or not anyone is attached. `GET .../logs` replays then
+  tails. Not carried across resume/fork/restart.
+- **`http/routes/exec_stream_control.rs`** — `DELETE .../exec-stream/:sid`
+  (`plan_kill`: signal, SIGKILL after the grace) and `POST .../stdin`, both
+  `Request`s through `call_agent` to the guest's session registry; guest errors
+  map to 409/429 in `expect_ok`.
 - **`http/routes/tunnel.rs`** — local tunnel: `POST /sandboxes/:id/tunnel`
   (registers with `sandkiln_vmm::tunnel`, sends `StartTunnel` over vsock,
   stores the receiver in `AppState::tunnels`) / `DELETE .../tunnel/:id`
   (bearer-gated, normal router) and `GET .../tunnel/:id/ws` (its own
-  router, `require_preview_token` — even though the caller is always
-  SDK/CLI code, never a browser, no WebSocket constructor in any runtime
-  can set a custom header, so the `?token=` fallback applies here too).
-  `proxy_tunnel` multiplexes every guest-accepted connection over that
-  one WebSocket with a small binary frame (`op` byte + `conn_id` +
-  payload — `open`/`data`/`close`), using a `tokio::sync::Mutex`-guarded
-  `writers` map since writing to a connection's socket has to `.await`
-  while holding the lock. Bridges `sandkiln_vmm::tunnel`'s blocking
-  `std::sync::mpsc::Receiver` into async via a plain `spawn_blocking`
-  forwarding into a `tokio::sync::mpsc` channel.
+  router, `require_preview_token`: no WebSocket constructor can set a
+  header, so the `?token=` fallback applies). `proxy_tunnel` multiplexes
+  every guest-accepted connection over that one WebSocket with a small binary
+  frame (`op` byte + `conn_id` + payload: `open`/`data`/`close`), using a
+  `tokio::sync::Mutex`-guarded `writers` map (writes `.await` while holding
+  it). `sandkiln_vmm::tunnel`'s blocking `mpsc::Receiver` is bridged into async
+  by a `spawn_blocking` forwarding into a `tokio::sync::mpsc` channel.
 - **`error.rs`** — `AppError`, the one error type every handler returns.
 - **`request_id.rs`** — `correlate`, the outermost `main.rs` layer:
   resolves a request id (caller's `X-Request-Id` if well-formed, else a
