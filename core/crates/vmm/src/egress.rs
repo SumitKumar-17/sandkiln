@@ -10,6 +10,9 @@
 //! tap — traffic is evaluated post-bridging, where interface matching
 //! means the bridge, not the tap).
 //!
+//! Every chain starts with a jump to `SK-HARD-DENY` (`network_safety`), the
+//! always-on drops a policy cannot override.
+//!
 //! **Scoped to `-o <uplink>` only**, same as the bridge-wide rule — DNS
 //! to the bridge's own gateway IP never transits the uplink, so it's
 //! structurally exempt without an explicit allowlist entry; `DenyAll`
@@ -91,18 +94,7 @@ fn chain_name(tap_device: &str) -> String {
 pub fn apply(guest_ip: Ipv4Addr, tap_device: &str, uplink: &str, policy: &EgressPolicy) -> io::Result<()> {
     let chain = chain_name(tap_device);
 
-    let mut restore_input = format!("*filter\n:{chain} - [0:0]\n");
-    for cidr in &policy.deny_cidrs {
-        restore_input.push_str(&format!("-A {chain} -d {cidr} -j DROP\n"));
-    }
-    for cidr in &policy.allow_cidrs {
-        restore_input.push_str(&format!("-A {chain} -d {cidr} -j ACCEPT\n"));
-    }
-    let default_verdict = match policy.mode {
-        EgressMode::AllowAll => "ACCEPT",
-        EgressMode::DenyAll => "DROP",
-    };
-    restore_input.push_str(&format!("-A {chain} -j {default_verdict}\nCOMMIT\n"));
+    let restore_input = chain_restore(&chain, policy);
     run_restore(&restore_input)?;
 
     let guest_ip_str = guest_ip.to_string();
@@ -116,6 +108,27 @@ pub fn apply(guest_ip: Ipv4Addr, tap_device: &str, uplink: &str, policy: &Egress
     }
 
     Ok(())
+}
+
+/// The `iptables-restore` text for one sandbox's chain. Order is the policy:
+/// the always-on hard deny, then `deny_cidrs`, then `allow_cidrs`, then the
+/// mode's default verdict, and iptables takes the first match.
+fn chain_restore(chain: &str, policy: &EgressPolicy) -> String {
+    let mut out = format!("*filter\n:{chain} - [0:0]\n");
+    // First, so no allow_cidrs entry can reopen what the always-on rules close.
+    out.push_str(&format!("-A {chain} -j {}\n", crate::network_safety::HARD_DENY_CHAIN));
+    for cidr in &policy.deny_cidrs {
+        out.push_str(&format!("-A {chain} -d {cidr} -j DROP\n"));
+    }
+    for cidr in &policy.allow_cidrs {
+        out.push_str(&format!("-A {chain} -d {cidr} -j ACCEPT\n"));
+    }
+    let default_verdict = match policy.mode {
+        EgressMode::AllowAll => "ACCEPT",
+        EgressMode::DenyAll => "DROP",
+    };
+    out.push_str(&format!("-A {chain} -j {default_verdict}\nCOMMIT\n"));
+    out
 }
 
 /// Feeds `input` to `iptables-restore` over stdin. On failure, the error
@@ -170,6 +183,33 @@ mod tests {
     fn validate_cidr_rejects_a_non_numeric_or_out_of_range_prefix() {
         assert!(validate_cidr("10.0.0.0/thirty-two").is_err());
         assert!(validate_cidr("10.0.0.0/33").is_err());
+    }
+
+    #[test]
+    fn chain_restore_orders_hard_deny_then_deny_then_allow_then_the_default() {
+        let policy = EgressPolicy {
+            mode: EgressMode::DenyAll,
+            allow_cidrs: vec!["10.0.0.0/8".into()],
+            deny_cidrs: vec!["10.9.0.0/16".into()],
+        };
+        let rules: Vec<String> = chain_restore("SK-EG-t", &policy).lines().filter(|l| l.starts_with("-A")).map(String::from).collect();
+        assert_eq!(
+            rules,
+            [
+                "-A SK-EG-t -j SK-HARD-DENY",
+                "-A SK-EG-t -d 10.9.0.0/16 -j DROP",
+                "-A SK-EG-t -d 10.0.0.0/8 -j ACCEPT",
+                "-A SK-EG-t -j DROP",
+            ]
+        );
+    }
+
+    #[test]
+    fn allow_all_ends_in_accept_and_still_starts_with_hard_deny() {
+        let policy = EgressPolicy { mode: EgressMode::AllowAll, allow_cidrs: vec![], deny_cidrs: vec![] };
+        let text = chain_restore("SK-EG-t", &policy);
+        let rules: Vec<&str> = text.lines().filter(|l| l.starts_with("-A")).collect();
+        assert_eq!(rules, ["-A SK-EG-t -j SK-HARD-DENY", "-A SK-EG-t -j ACCEPT"]);
     }
 
     #[test]

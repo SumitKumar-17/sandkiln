@@ -141,6 +141,9 @@ pub struct Config {
     /// Boot VMs with dirty-page tracking so a snapshot of one writes only the
     /// pages it touched (`VmConfig::track_dirty_pages`).
     pub snapshot_dirty_tracking: bool,
+    /// Always-on drops of link-local, bridge-subnet and host-bound sandbox
+    /// traffic (`sandkiln_vmm::network_safety`).
+    pub egress_safety_defaults: bool,
     /// Cap on retained time-travel checkpoints; `0` = unlimited.
     pub retained_checkpoints_max: usize,
     /// Warm instances of the default shape kept ready (the `default` pool); 0 disables.
@@ -333,6 +336,7 @@ impl Config {
             exec_timeout: Duration::from_secs(exec_timeout_secs),
             kernel_args: r.opt_string("kernel_args").unwrap_or_default(),
             snapshot_dirty_tracking: r.flag("snapshot_dirty_tracking"),
+            egress_safety_defaults: r.flag("egress_safety_defaults"),
             retained_checkpoints_max: r.number("retained_checkpoints_max"),
             default_warm_count,
             jailer,
@@ -373,6 +377,7 @@ impl Config {
             "default_warm_count" => Some(self.default_warm_count.to_string()),
             "kernel_args" => Some(self.kernel_args.clone()).filter(|a| !a.is_empty()),
             "snapshot_dirty_tracking" => Some(self.snapshot_dirty_tracking.to_string()),
+            "egress_safety_defaults" => Some(self.egress_safety_defaults.to_string()),
             "firecracker_bin" => p(&self.firecracker_bin),
             "kernel_path" => p(&self.kernel_path),
             "base_rootfs" => p(&self.base_rootfs_path),
@@ -573,6 +578,14 @@ mod tests {
         assert!(on.config.snapshot_dirty_tracking);
         let off = Config::resolve(env(&[("SANDKILN_SNAPSHOT_DIRTY_TRACKING", "false")]), None).unwrap_or_else(|e| panic!("{e}"));
         assert!(!off.config.snapshot_dirty_tracking);
+    }
+
+    #[test]
+    fn egress_safety_defaults_are_on_by_default_and_can_be_turned_off() {
+        let on = Config::resolve(env(&[]), None).unwrap_or_else(|e| panic!("{e}"));
+        assert!(on.config.egress_safety_defaults);
+        let off = Config::resolve(env(&[("SANDKILN_EGRESS_SAFETY_DEFAULTS", "false")]), None).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!off.config.egress_safety_defaults);
     }
 
     const EXAMPLE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../sandkiln.example.toml"));

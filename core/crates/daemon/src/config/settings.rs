@@ -90,6 +90,12 @@ pub const SETTINGS: &[Setting] = &[
     s("bridge_name", Some("sktapbr0"), "network", "Bridge all sandbox taps attach to."),
     s("bridge_gateway", Some("172.16.0.1"), "network", "Gateway IPv4 address on the bridge (a /24 is carved from it)."),
     s("uplink_iface", None, "network", "Host interface sandbox traffic NATs out of. Unset detects the default route."),
+    s(
+        "egress_safety_defaults",
+        Some("true"),
+        "network",
+        "Always-on network rules installed before any per-sandbox policy: drop sandbox traffic to link-local addresses (169.254.0.0/16, the cloud metadata address) and to the bridge subnet, and drop everything a sandbox sends to the host itself except DNS and ping to the gateway and replies to connections the host opened. A per-sandbox `allow_cidrs` cannot reopen these. `false` removes them, for a host where sandboxes must reach a host service.",
+    ),
     s("tap_pool_prefix", Some("sktap"), "network", "Name prefix of the pre-created tap devices."),
     s("tap_pool_size", Some("32"), "network", "Number of pre-created tap devices. Must match `create-tap-pool.sh`; caps concurrent sandboxes."),
     s("idle_timeout_secs", None, "lifecycle", "Destroy a sandbox after this many idle seconds. Unset or 0 disables."),

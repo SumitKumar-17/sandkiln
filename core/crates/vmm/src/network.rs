@@ -205,6 +205,15 @@ impl NetworkManager {
         Ok(())
     }
 
+    /// Installs (or, when `enabled` is false, removes) the always-on safety
+    /// rules: link-local and bridge-subnet drops in `FORWARD`, and a lockdown
+    /// of traffic addressed to the host itself. Call after `ensure_ready`.
+    /// Must run even when disabled, because it also creates the chain every
+    /// per-sandbox egress chain jumps to. See `network_safety`.
+    pub fn apply_safety_defaults(&self, enabled: bool) -> io::Result<()> {
+        crate::network_safety::apply(enabled, &self.bridge_name, self.gateway_ip, self.prefix_len)
+    }
+
     /// Leases an IP and a tap device for one freshly booted VM. The returned
     /// `Lease` must be released via `release()` (VM destroyed) or split with
     /// `detach()` (VM snapshotted), or both are leaked for the daemon's lifetime.
