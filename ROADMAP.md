@@ -5,15 +5,16 @@ something proven on real hardware, not just code that compiles. Detail,
 findings and numbers live in [`docs/`](docs/README.md).
 
 Last verified 2026-12-02 on the dev box (Intel i9-13900K, kernel 6.8,
-Firecracker v1.18.0), for the signed preview URLs on top of the Firecracker
-upgrade, the egress safety defaults and the sandbox limits: unit tests passing,
-clippy clean, the live suite (`scripts/integration-test.sh`) passed 491 of 491
-against a daemon without auth and 507 of 507 against one with
-`SANDKILN_AUTH_TOKEN` set (the preview and auth checks only run in that mode),
-`scripts/dev.sh examples-smoke` passed (12, 1 skipped: needs an S3 endpoint).
-`scripts/limits-test.sh` and `scripts/restart-test.sh` were last run on the
-sandbox-limits change, not this one. Snapshots taken under v1.16.1 do not load
-under v1.18.0 ([finding 34](docs/findings.md)).
+Firecracker v1.18.0), for the pool-claim phase metric and concurrent claim steps
+on top of the Firecracker upgrade, the egress safety defaults, the sandbox limits
+and the signed preview URLs: unit tests passing, clippy clean, the live suite
+(`scripts/integration-test.sh`) passed 493 of 493 against a daemon without auth
+(the preview and auth checks also ran, 507 of 507 before this change, against
+one with `SANDKILN_AUTH_TOKEN` set) and `scripts/dev.sh examples-smoke` passed
+(12, 1 skipped: needs an S3 endpoint). `scripts/limits-test.sh` and
+`scripts/restart-test.sh` were last run on the sandbox-limits change, not this
+one. Snapshots taken under v1.16.1 do not load under v1.18.0
+([finding 34](docs/findings.md)).
 
 Status key: **done** works end to end and is verified; **partial** works with
 a stated gap; **planned** not built.
@@ -28,7 +29,7 @@ a stated gap; **planned** not built.
 | Snapshot, resume, fork | partial | Durable across restart, persistent-by-default stop, named sandboxes. Fork is single-live per snapshot. A take of a cold-booted sandbox is 546ms median in the suite (was 1781ms), about 280ms of it a settling wait. |
 | Time-travel restore, lineage | partial | Retired checkpoints (capped at 8) and parent pointers. Daemon API only, no SDK or CLI yet. |
 | Idle lifecycle | partial | Auto-suspend, destroy and archive tier. Operator config only; no delete-after-archive. |
-| Warm pools | done | `max_count` with queueing; a default pool (`default_warm_count`, 2) makes a plain create a resume, 26ms to first command. Explicit pool config is in memory only. |
+| Warm pools | done | `max_count` with queueing; a default pool (`default_warm_count`, 2) makes a plain create a resume, about 25ms to first command (the claim is 74% resume: tap lease 4ms, snapshot load 5.5ms, guest fixup 4.4ms). Explicit pool config is in memory only. |
 | Drives and remote storage | done | Read-only sharing, S3-compatible mounts via rclone in the guest. |
 | Egress policy | partial | IP/CIDR allow and deny per sandbox. Always-on drops of link-local, the bridge subnet and everything addressed to the host (`egress_safety_defaults`). No domain or port rules, per-sandbox policy IPv4 only. |
 | Preview, tunnel, PTY, streamed exec | partial | HTTP preview only (no WebSocket proxy). PTY and exec-stream are in the JS/TS SDK, the Python SDK and the CLI; no live PTY resize, no exec kill. |

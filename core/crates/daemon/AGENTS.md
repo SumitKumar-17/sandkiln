@@ -173,8 +173,8 @@ validation and response shaping; the lifecycle logic lives in `lifecycle/` and
   every pool one warm slot per 2s tick (gradual, not a load spike).
 - **`lifecycle/pool_claim.rs`** — `resolve_pool_claim`/`PoolClaim`
   (`Warm`/`ColdSlot`/`NoPool`), `PoolClaimGuard` (RAII commit-or-release),
-  `claim_from_pool` (resume + health check + bounded `Vm::update_metadata`
-  retry for the MMDS settling-window race). Split out of
+  `claim_from_pool` (resume, then health check, egress apply and the bounded
+  MMDS write run concurrently; `claim_phase_duration_ms{phase}`). Split out of
   `lifecycle/create.rs` once claiming pushed it past a defensible size.
 - **`http/routes/pool.rs`** — pool *configuration* only (`max_count`, rejects
   explicit `0` — omit for unbounded). `DELETE` wakes queued waiters first

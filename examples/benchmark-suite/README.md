@@ -53,6 +53,7 @@ From the repo root, `scripts/dev.sh bench-suite [args]` does the same (and runs
 | `--hardware LABEL` | none | hardware description stored in the result |
 | `--json FILE`, `--markdown FILE` | none | write the result files |
 | `--image ID` | daemon default | boot every sandbox from this registered image (`kiln image create`), to compare images; recorded in the result |
+| `--egress-deny-cidr CIDR` | none | create every sandbox with an egress policy (`allow_all` minus this CIDR), to measure the policy's cost on the create and pool-claim path; recorded in the result |
 | `--allow-busy` | off | run even when the daemon has live sandboxes |
 
 The suite refuses to start when `/status` shows live sandboxes, because other

@@ -12,6 +12,15 @@ release yet; where a change only affects one of those, it's called out
 explicitly instead of implying it shipped to a package registry. Format
 loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Pool claim path: phase metric and concurrent steps — 2026-12-02
+
+### Added
+- `claim_phase_duration_ms{phase}` on `/metrics` (`resume`, `health_check`, `egress_apply`, `metadata`, `bookkeeping`, `total`), and a `resume_vm phases` debug event (tap lease, VMM resume, guest fixup).
+- `examples/benchmark-suite --egress-deny-cidr CIDR` creates every sandbox with an egress policy.
+
+### Changed
+- After the resume, a pool claim runs the health check, the egress apply and the MMDS write at the same time instead of one after another. A failed health check or egress apply still destroys the claimed sandbox and removes any egress chain. Measured: a claim with an egress policy 22.3ms to 19.5ms (client-side `create_to_first_command` 27.1ms to 24.3ms); without a policy 20.3ms to 19.7ms, within the noise. See `docs/benchmarks.md`. The claim's own `resume` step (15ms, 74% of it) is unchanged.
+
 ## Signed preview URLs — 2026-12-02
 
 The preview route accepted the master API token as `?token=`, which put a credential that opens the whole API into proxy logs, browser history and referrers.
